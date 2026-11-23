@@ -153,7 +153,15 @@ details.idea-acc[open] .chev{transform:rotate(90deg)}
 .sum-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
 .sum-right{text-align:right;font:500 12px var(--mono);color:var(--muted);white-space:nowrap}
 .acc-body{border-top:1px solid var(--line);padding:16px 14px;display:flex;flex-direction:column;gap:16px}
-.strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:10px}
+.strip .wide{grid-column:1/-1}
+.strip ul.bl{margin:0;padding-left:16px;line-height:1.45}.strip ul.bl li{margin:2px 0}
+.strip dl.lab{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:0;line-height:1.45}.strip dl.lab dt{font:600 11px var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--ink);padding-top:2px}.strip dl.lab dd{margin:0}
+details.refs{margin:10px 0;border:1px dashed var(--line);border-radius:8px;background:var(--bg)}details.refs>summary{cursor:pointer;padding:8px 12px;font:600 12px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}details.refs[open]>summary{border-bottom:1px dashed var(--line)}details.refs .variants{padding:10px}
+.reflinks{display:flex;flex-wrap:wrap;gap:6px 14px;padding:8px 12px 0;font-size:13px}
+.exlab{font:600 12px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--ink);margin:12px 0 6px}
+.nomock{flex:0 0 260px;border:1px dashed var(--line);border-radius:8px;padding:14px;color:var(--muted);font-size:13px}
+@media (max-width:520px){.strip{grid-template-columns:1fr}.strip dl.lab{grid-template-columns:1fr}}
 .strip div{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;min-width:0;overflow-wrap:anywhere}
 .strip span{display:block;font:500 11px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px}
 .variants{display:flex;gap:14px;overflow-x:auto;padding-bottom:6px}
@@ -506,6 +514,38 @@ function contentBox(i, appr){
       <div class="add"><label class="small" for="pm-${esc(i.id)}">Or paste a Drive link</label><input type="url" id="pm-${esc(i.id)}" placeholder="https://drive.google.com/file/d/..."><select id="pmk-${esc(i.id)}" aria-label="Image or video"><option value="image">Image</option><option value="video">Video</option></select><div class="err" id="pme-${esc(i.id)}" role="alert"></div><button data-pastemock="${esc(i.id)}" type="button">Use this file</button></div>
       <label class="ckrow"><input type="checkbox" data-cok="${esc(i.id)}" ${mineOk ? 'checked' : ''} ${pk ? '' : 'disabled'}> Content approved${appr ? ` <span class="who">(${esc(appr)} decides)</span>` : ''}</label>${chips ? `<div>${chips}</div>` : ''}</div>`;
 }
+// Nov 23 2026 (Hannes): "I can't tell the execution mock-up from the reference". References (the ad it builds on, Atria
+// images, original exports, live-ad embeds, Pinterest/layout refs) sit in a REFERENCES toggle that loads closed; the
+// execution mock-ups stay in view under EXECUTION. Media items may carry role 'reference' | 'execution'; without it the
+// label/title decides. Text boxes: "•" bullets become a real list, LABEL: lines become labelled rows.
+const REFRX = /ad it iterates|original export|war-room ad|reference|source ad|pinterest|atria|live ad|what it builds on/i;
+function isRef(a){ const r = a.role || (a.item || {}).role; if (r) return r === 'reference'; return REFRX.test((a.label || '') + ' ' + ((a.item || {}).title || '')); }
+function fmtText(t){
+  const parts = String(t || '').split(/\n|\u2022/).map(x => x.trim()).filter(Boolean);
+  if (parts.length <= 1) return esc(String(t || '').replace(/^\u2022\s*/, ''));
+  const lab = parts.map(x => /^([A-Z][A-Z0-9 /&+-]{0,24}):\s*(.*)$/.exec(x));
+  if (lab.filter(Boolean).length >= Math.ceil(parts.length / 2))
+    return `<dl class="lab">${parts.map((x, k) => lab[k] ? `<dt>${esc(lab[k][1])}</dt><dd>${esc(lab[k][2])}</dd>` : `<dt></dt><dd>${esc(x)}</dd>`).join('')}</dl>`;
+  return `<ul class="bl">${parts.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+}
+function variantsOf(i){
+  const ads = adSet(i), anyRef = ads.some(isRef) || !!(i.mock && i.mock.winner) || !!((i.mock || {}).refs || []).length;
+  if (!anyRef || !ads.some(isRef)) {   // old boards: the layout they always had, winner card tucked into the toggle
+    const first = `<div class="variant"><div class="vlab">${esc((ads[0] || {}).label || 'Static A')} <em>${esc(i.type || '')}</em></div>${adHead(i)}${creative(i)}${staticAFoot(i)}</div>`;
+    const exec = `<div class="variants">${first}${ads.slice(1).map((a, k) => adCard(i, a, k + 1)).join('')}</div>`;
+    return refsBox(i, winnerCard(i)) + `<div class="exlab">Execution</div>` + exec;
+  }
+  const refs = [], exec = [];
+  ads.forEach((a, k) => (isRef(a) ? refs : exec).push(adCard(i, a, k)));
+  return refsBox(i, winnerCard(i) + refs.join('')) + `<div class="exlab">Execution</div>` +
+    `<div class="variants">${exec.length ? exec.join('') : '<div class="nomock">Mock-up not designed yet.</div>'}</div>`;
+}
+function refsBox(i, inner){
+  const links = ((i.mock || {}).refs || []).filter(r => r && r.url).map(r => `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title || r.url)} ↗</a>`).join('');
+  if (!inner && !links) return '';
+  const n = (inner.match(/class="variant/g) || []).length + ((i.mock || {}).refs || []).length;
+  return `<details class="refs"><summary>References (${n}) · click to open</summary>${links ? `<div class="reflinks">${links}</div>` : ''}${inner ? `<div class="variants">${inner}</div>` : ''}</details>`;
+}
 function bodyOf(i){
   const appr = i.approver || (board.approver || {})[i.brand] || '';
   const ns = ideaNotes(i.id), pinned = ns.filter(n => n.x != null);
@@ -519,16 +559,14 @@ function bodyOf(i){
   const cur = mine ? mine.state : '';
   const chips = vs.map(v => `<span class="state ${v.state === 'approved' ? 's-ok' : v.state === 'killed' ? 's-kill' : 's-chg'}">${v.state === 'approved' ? '✓' : v.state === 'killed' ? '✗' : '~'} ${esc(v.author)}</span>`).join(' ');
   return `<div class="strip">
-      <div><span>Hypothesis</span>${esc(i.hypothesis)}</div>
-      <div><span>Data</span>${esc(i.data)}</div>
-      <div><span>Why</span>${esc(i.why)}</div>
-      <div><span>How</span>${esc(i.how)}</div>
-      ${i.what_changed ? `<div><span>What changed</span>${esc(i.what_changed)}</div>` : ''}
+      <div><span>Hypothesis</span>${fmtText(i.hypothesis)}</div>
+      <div><span>Why</span>${fmtText(i.why)}</div>
+      <div><span>Data</span>${fmtText(i.data)}</div>
+      <div><span>How</span>${fmtText(i.how)}</div>
+      ${i.what_changed ? `<div class="wide"><span>What changed</span>${fmtText(i.what_changed)}</div>` : ''}
     </div>
     ${i.focus_fit ? `<div class="note"><b>Focus fit:</b> ${esc(i.focus_fit)}</div>` : ''}
-    <div class="variants">${winnerCard(i)}<div class="variant"><div class="vlab">${esc((adSet(i)[0] || {}).label || 'Static A')} <em>${esc(i.type || '')}</em></div>
-      ${adHead(i)}
-      ${creative(i)}${staticAFoot(i)}</div>${adSet(i).slice(1).map((a, k) => adCard(i, a, k + 1)).join('')}</div>
+    ${variantsOf(i)}
     <div class="cols">
       ${contentBox(i, appr)}
       ${copyBox(i)}
