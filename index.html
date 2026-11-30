@@ -690,6 +690,9 @@ async function boot(){
         return;
       }
       const d = b.data || {};
+      /* Nov 30: a Diva page (idea mockups for Dillon) shares CRAFT's tables; its own page shows it. Slack's
+         "finished reviewing" line links here, so forward it. Nothing changes for any other brief. */
+      if (d.kind === 'diva'){ location.replace('diva.html' + location.search + location.hash); return; }
       if (d.assets && d.assets.length) ASSETS = d.assets.map(driveify);
       if (d.brand) BRAND = d.brand;
       if (d.copy)  COPY  = d.copy;

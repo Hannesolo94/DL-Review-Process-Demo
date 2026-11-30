@@ -1,0 +1,695 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Diva page</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
+<!-- DIVA PAGE (Nov 30 2026, Hannes + Dillon): CRAFT's review mechanics for idea mockups only, between Hannes and Dillon.
+     Per idea: title, the napkin line, its mockups. Approve or Kill, pin a note on a spot, note a video moment, type a note,
+     press Done. Same Supabase tables and RPCs as CRAFT (briefs.data.kind = 'diva'); nothing else from CRAFT or FORGE. -->
+<style>
+:root{
+  --ground:#eef0ec; --surface:#fbfcfa; --raise:#ffffff;
+  --ink:#151a16; --muted:#6a7268; --faint:#8d958a;
+  --line:#d8dcd4; --line-soft:#e4e8e0;
+  --accent:#b3271f; --accent-ink:#ffffff;
+  --ok:#2f6f4e; --warn:#8a6414;
+  --shadow:0 1px 2px rgba(21,26,22,.06),0 8px 24px rgba(21,26,22,.06);
+  --r:10px;
+  --ui:'Archivo',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --prose:'Source Serif 4',Georgia,'Times New Roman',serif;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --ground:#131612; --surface:#1b1f1a; --raise:#222721;
+    --ink:#e8ece6; --muted:#97a093; --faint:#79826f;
+    --line:#2b3129; --line-soft:#242a22;
+    --accent:#e05b4f; --accent-ink:#1a0f0e;
+    --ok:#6cc79a; --warn:#d5a94b;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35);
+  }
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--ground);color:var(--ink);font-family:var(--ui);
+  font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+h1,h2,h3{margin:0;text-wrap:balance;font-weight:600;letter-spacing:-.011em}
+p{margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+
+/* ---------- top bar (CRAFT's) ---------- */
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:40;background:var(--surface);
+  border-bottom:1px solid var(--line);padding-block:10px}
+.bar-in{max-width:1180px;margin:0 auto;padding-inline:16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.mark{display:flex;align-items:baseline;gap:9px;min-width:0}
+.mark b{font-size:15px;font-weight:700;letter-spacing:-.02em;white-space:nowrap}
+.mark span{font-size:11.5px;color:var(--faint);letter-spacing:.09em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar-sp{flex:1 1 auto}
+.tally{font-size:12px;font-weight:600;padding:4px 11px;border-radius:999px;white-space:nowrap;background:var(--line-soft);color:var(--muted)}
+.tally[data-s="done"]{background:color-mix(in srgb,var(--ok) 17%,transparent);color:var(--ok)}
+.who{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);white-space:nowrap;flex-wrap:wrap}
+.who b{color:var(--ink);font-weight:600}
+.linkbtn{background:none;border:none;padding:0;color:var(--accent);font-size:12.5px;font-weight:500;text-decoration:underline;text-underline-offset:2px}
+.donebtn{position:relative;border:0;border-radius:999px;padding:7px 15px;background:var(--accent);color:var(--accent-ink);
+  font-size:13px;font-weight:700;white-space:nowrap}
+.donebtn:not(.is-done){animation:donePulse 2s ease-out infinite}
+.donebtn.is-done{background:color-mix(in srgb,var(--ok) 17%,transparent);color:var(--ok);animation:none}
+@keyframes donePulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 55%,transparent)}
+  70%{box-shadow:0 0 0 10px color-mix(in srgb,var(--accent) 0%,transparent)}100%{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){.donebtn:not(.is-done){animation:none}}
+
+/* ---------- page ---------- */
+.page{max-width:1180px;margin:0 auto;padding:22px 16px 64px;display:flex;flex-direction:column;gap:18px}
+.intro{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:var(--r);padding:13px 16px}
+.intro .lab{font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.intro p{font-size:14px;color:var(--muted);margin-top:4px;max-width:72ch}
+.intro p b{color:var(--ink);font-weight:600}
+.donebar{font-size:12.5px;color:var(--muted);padding:9px 13px;border:1px solid var(--line-soft);border-radius:var(--r);background:var(--surface)}
+.donebar b{color:var(--ink);font-weight:600}
+
+/* ---------- one idea ---------- */
+.idea{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden}
+.idea[data-v="approved"]{border-color:color-mix(in srgb,var(--ok) 55%,var(--line))}
+.idea[data-v="killed"]{border-color:color-mix(in srgb,var(--accent) 50%,var(--line))}
+.idea[data-v="killed"] .mocks{opacity:.55}
+.idea-hd{padding:16px 18px 14px;display:flex;gap:14px;align-items:flex-start}
+.num{flex:0 0 auto;width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--ground);display:grid;place-items:center;
+  font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:1px}
+.idea-tx{min-width:0;flex:1 1 auto}
+.idea-tx h2{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600;line-height:1.35}
+.napkin{font-family:var(--prose);font-size:21px;line-height:1.35;margin-top:4px;max-width:46ch;overflow-wrap:anywhere}
+.stamp{font-size:11.5px;font-weight:600;padding:3px 10px;border-radius:999px;white-space:nowrap;margin-left:auto;flex:0 0 auto}
+.stamp[data-s="approved"]{background:color-mix(in srgb,var(--ok) 17%,transparent);color:var(--ok)}
+.stamp[data-s="killed"]{background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--accent)}
+.verdict{display:flex;gap:8px;align-items:center;padding:0 18px 14px;flex-wrap:wrap}
+.vbtn{border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:8px;padding:8px 16px;font-size:13.5px;font-weight:600;
+  white-space:nowrap;display:inline-flex;align-items:center;gap:7px;line-height:1}
+.vbtn svg{width:14px;height:14px;flex:0 0 auto}
+.vbtn.ok:hover,.vbtn.ok[aria-pressed="true"]{background:var(--ok);border-color:var(--ok);color:var(--surface)}
+.vbtn.no:hover,.vbtn.no[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.vlist{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center;margin-left:auto}
+.vchip{font-size:12px;padding:2px 9px;border-radius:999px;background:var(--line-soft);color:var(--muted);white-space:nowrap}
+.vchip[data-s="approved"]{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.vchip[data-s="killed"]{background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--accent)}
+
+/* mockups: each keeps its own shape, never squashed */
+.mocks{background:var(--ground);border-block:1px solid var(--line-soft);padding:16px 18px;
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:16px;align-items:start}
+.mock{min-width:0;display:flex;flex-direction:column;gap:7px}
+.mock-hd{display:flex;align-items:center;gap:8px;min-height:22px}
+.mock-hd .ml{font-size:10.5px;letter-spacing:.11em;text-transform:uppercase;color:var(--faint);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mock-hd .mc{margin-left:auto;font-size:11.5px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.frame{position:relative;display:block;width:100%;aspect-ratio:var(--r,1);background:#0b0b0b;border-radius:8px;overflow:hidden;line-height:0;
+  box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.frame img{display:block;width:100%;height:100%;object-fit:contain;cursor:crosshair}
+.frame video{display:block;width:100%;height:100%;object-fit:contain;background:#000}
+.frame iframe.dvid{position:absolute;left:0;top:0;border:0;background:#000;transform-origin:0 0}
+.frame iframe.dvid:fullscreen{transform:none!important;width:100%!important;height:100%!important}
+.zoom{position:absolute;top:8px;right:8px;z-index:4;display:flex;align-items:center;gap:6px;line-height:1;white-space:nowrap;padding:6px 10px;
+  border-radius:999px;border:1px solid rgba(255,255,255,.4);background:rgba(18,22,18,.34);color:#fff;font-size:11.5px;font-weight:600;
+  -webkit-backdrop-filter:blur(10px) saturate(150%);backdrop-filter:blur(10px) saturate(150%);box-shadow:0 1px 4px rgba(0,0,0,.4);opacity:.85}
+.frame:hover .zoom{opacity:1}
+.zoom svg{width:13px;height:13px;display:block;flex:0 0 auto}
+.modal .zoom{display:none}
+.vbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.vtime{width:62px;font:inherit;font-size:13px;padding:4px 7px;border:1px solid var(--line);border-radius:6px;background:var(--raise);color:var(--ink)}
+.noaccess{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;text-align:center;padding:18px;
+  background:#f3f1ec;color:#333;font:13px/1.45 system-ui,sans-serif}
+.noaccess b{font-size:14px}.noaccess a{color:#1a5fd0;font-weight:600}
+
+/* pins (CRAFT's) */
+.pin{position:absolute;transform:translate(-50%,-50%);width:23px;height:23px;border-radius:50%;background:var(--accent);color:var(--accent-ink);
+  border:2px solid rgba(255,255,255,.9);font-size:11.5px;font-weight:700;display:grid;place-items:center;padding:0;line-height:1;
+  box-shadow:0 1px 6px rgba(0,0,0,.45);font-variant-numeric:tabular-nums;z-index:3}
+.pintip{position:absolute;z-index:6;max-width:min(260px,72vw);pointer-events:none;background:var(--raise);color:var(--ink);border:1px solid var(--line);
+  border-radius:9px;padding:9px 11px;box-shadow:0 2px 6px rgba(0,0,0,.14),0 10px 28px rgba(0,0,0,.18);line-height:1.4}
+.pintip .who{font-size:11.5px;color:var(--faint);display:block}
+.pintip .who b{color:var(--ink);font-weight:600}
+.pintip .txt{font-size:13.5px;margin-top:3px;white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* notes */
+.lower{padding:4px 18px 16px}
+.notes .note{display:flex;gap:11px;padding:11px 0;border-bottom:1px solid var(--line-soft)}
+.notes .note:last-child{border-bottom:0}
+.note.flash{background:color-mix(in srgb,var(--accent) 9%,transparent);border-radius:7px;padding-inline:8px;margin-inline:-8px}
+.note-n{flex:0 0 auto;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:11.5px;font-weight:700;
+  display:grid;place-items:center;font-variant-numeric:tabular-nums;margin-top:1px}
+.note-n.flat{background:var(--line);color:var(--muted)}
+.note-b{min-width:0;flex:1 1 auto}
+.note-meta{font-size:11.5px;color:var(--faint);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.note-meta b{color:var(--ink);font-weight:600}
+.note-meta .ts{color:var(--accent);font-weight:600;font-variant-numeric:tabular-nums;background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:2px}
+.note-t{font-size:14px;margin-top:2px;white-space:pre-wrap;overflow-wrap:anywhere}
+.note-att{display:block;margin-top:7px;max-width:200px;width:100%;height:auto;border-radius:7px;border:1px solid var(--line)}
+.atts{display:flex;flex-wrap:wrap;gap:6px}.atts .note-att{max-width:140px;width:auto;max-height:140px}
+.note-link{display:inline-block;margin-top:6px;font-size:12.5px;color:var(--accent);text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+.note-act{margin-left:auto;flex:0 0 auto;display:inline-flex;gap:2px;align-items:center}
+.icon-btn{background:none;border:0;padding:3px;border-radius:5px;color:var(--faint);line-height:0}
+.icon-btn:hover{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.icon-btn svg{width:14px;height:14px;display:block}
+.confirm{display:flex;gap:8px;align-items:center;font-size:11.5px;color:var(--muted)}
+.confirm button{background:none;border:0;padding:0;font-size:11.5px;font-weight:600;text-decoration:underline;text-underline-offset:2px;color:var(--muted)}
+.confirm .yes{color:var(--accent)}
+.empty{font-size:13px;color:var(--faint);padding:11px 0 4px}
+.note-edit textarea{width:100%;min-height:60px;font:inherit;font-size:13px;color:var(--ink);background:var(--raise);border:1px solid var(--line);
+  border-radius:7px;padding:8px 10px;margin:4px 0 6px}
+
+/* composer + type-in box */
+.composer{border-top:1px solid var(--line-soft);padding:13px 18px;background:var(--raise);display:flex;flex-direction:column;gap:9px}
+.composer .where{font-size:11.5px;color:var(--muted)}
+.composer .where b{color:var(--accent);font-weight:600}
+textarea.tx,input.tx{width:100%;font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:9px 11px;resize:vertical}
+textarea.tx{min-height:58px}
+.tnote{padding:12px 18px 16px;border-top:1px solid var(--line-soft);display:flex;flex-direction:column;gap:9px}
+.row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.btn{border:1px solid var(--ink);background:var(--ink);color:var(--ground);border-radius:7px;padding:8px 16px;font-size:13.5px;font-weight:600}
+.btn.ghost{background:none;color:var(--muted);border-color:var(--line)}
+.btn.sm{padding:5px 11px;font-size:12.5px}
+.btn[disabled]{opacity:.45;cursor:default}
+.status{font-size:12px;color:var(--faint);margin-left:auto}
+.att{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.att input[type=text]{flex:1 1 180px;min-width:0}
+.attbtn{border:1px dashed var(--line);border-radius:7px;padding:7px 13px;font-size:12.5px;font-weight:500;color:var(--muted);cursor:pointer;white-space:nowrap}
+.attbtn:hover{border-color:var(--accent);color:var(--accent)}
+.prevs{display:flex;flex-wrap:wrap;gap:8px}
+.prev{display:flex;gap:9px;align-items:center}
+.prev img{max-width:84px;height:auto;border-radius:6px;border:1px solid var(--line)}
+.prev .drop{background:none;border:0;padding:0;font-size:12px;color:var(--muted);text-decoration:underline;text-underline-offset:2px}
+
+/* other thoughts */
+.general .idea-hd h3{font-size:15.5px}
+.general .ghint{font-size:13px;color:var(--muted);margin-top:3px;max-width:60ch}
+
+/* modals */
+.modal{position:fixed;inset:0;z-index:60;background:rgba(10,14,11,.62);display:flex;align-items:center;justify-content:center;padding:16px}
+.modal-box{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px;width:min(380px,100%);box-shadow:0 12px 40px rgba(0,0,0,.25)}
+.modal-box h2{margin:0 0 6px;font-size:16px}
+.modal-box p{margin:0 0 12px;font-size:13px;color:var(--muted);line-height:1.45}
+.modal-box input{width:100%;font:inherit;font-size:14px;padding:9px 11px;border:1px solid var(--line);border-radius:7px;background:var(--raise);color:var(--ink);margin-bottom:12px}
+.modal-in{background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.4);max-width:1120px;width:100%;
+  max-height:calc(100dvh - 32px);display:flex;flex-direction:column;overflow:hidden}
+.modal-hd{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.modal-hd h3{font-size:15px;min-width:0}
+.modal-hd .sub{font-size:12px;color:var(--faint)}
+.modal-hd .btn{margin-left:auto}
+.modal-body{overflow:auto;padding:16px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,.9fr);gap:18px;align-items:start}
+.modal-body .mock .frame{width:min(100%, calc((100dvh - 190px) * var(--r,1)));margin:0 auto}
+.modal-body .lower,.modal-body .composer{padding-inline:0}
+.modal-body .composer{border-top:0;background:none}
+@media (max-width:820px){.modal-body{grid-template-columns:minmax(0,1fr)}}
+
+/* phone: mockups swipe sideways, one big at a time, the next one peeking */
+@media (max-width:640px){
+  .bar-in{gap:8px}
+  .mark span{display:none}
+  .page{padding:14px 10px 48px;gap:14px}
+  .idea-hd{padding:14px 14px 12px;gap:11px}
+  .napkin{font-size:19px}
+  .verdict{padding:0 14px 12px}
+  .vbtn{flex:1 1 0;justify-content:center;padding:11px 12px;font-size:14px}
+  .vlist{margin-left:0;width:100%}
+  .mocks{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:14px;gap:12px;padding:14px;scrollbar-width:none}
+  .mocks::-webkit-scrollbar{display:none}
+  .mocks .mock{flex:0 0 84%;scroll-snap-align:start}
+  .mocks .mock:only-child{flex-basis:100%}
+  .lower{padding:4px 14px 14px}
+  .composer,.tnote{padding-inline:14px}
+}
+</style>
+</head>
+<body>
+<div class="bar">
+  <div class="bar-in">
+    <div class="mark"><b>Diva page</b><span id="mTitleBar"></span></div>
+    <span class="tally" id="tally"></span>
+    <div class="bar-sp"></div>
+    <div class="who" id="who"></div>
+  </div>
+</div>
+
+<main class="page" id="page">
+  <div class="intro" id="intro" hidden>
+    <span class="lab" id="introLab">Ideas</span>
+    <p><b>Approve or kill each idea.</b> Click a mockup to pin a note on a spot, or type a note under the idea. On a video, type the second and press Note this moment. Press <b>Done</b> at the top when you&rsquo;re through.</p>
+  </div>
+  <div class="donebar" id="doneBar" hidden></div>
+  <div id="ideas"></div>
+  <div class="row"><span class="status" id="statusLine"></span></div>
+</main>
+
+<script>
+/* ---- Supabase: CRAFT's project, CRAFT's tables, CRAFT's four token-gated RPCs ---- */
+const SB = {
+  url: 'https://owxhmgqpcpkyiybsxipl.supabase.co',
+  key: 'sb_publishable_h21XYNmQH0cXuGRp3yc1jQ_DjslVfPG',
+  async rpc(fn, body){
+    const r = await fetch(this.url + '/rest/v1/rpc/' + fn, { method:'POST',
+      headers:{ apikey:this.key, Authorization:'Bearer ' + this.key, 'Content-Type':'application/json' }, body: JSON.stringify(body) });
+    const txt = await r.text();
+    if (!r.ok) throw new Error(txt || ('HTTP ' + r.status));
+    return txt ? JSON.parse(txt) : null;
+  }
+};
+const Q = new URLSearchParams(location.search);
+const TOKEN = Q.get('b');
+const fromRow = r => ({ id:r.id, round:r.round, kind:r.kind, assetId:r.asset_id, x:r.x, y:r.y, t:r.t, author:r.author, text:r.body || '',
+  img:r.img, link:r.link, state:r.state, createdAt:r.created_at });
+
+let IDEAS = [], MOCKS = {}, SLUG = '', round = 1, notes = [], viewer = '', draft = null, pendingDel = null, editing = null;
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const whoKey = v => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'someone';
+const mmss = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+const mmssToSec = t => { const m = /^(\d+):(\d{1,2})$/.exec((t || '').trim()); return m ? (+m[1]) * 60 + (+m[2]) : (+(t || '').trim() || 0); };
+const ratioNum = s => { const m = /(\d+)\s*[:x/]\s*(\d+)/.exec(s || ''); if (!m) return null; const w = +m[1], h = +m[2]; return (w > 0 && h > 0 && w < 50 && h < 50) ? w / h : null; };
+const newId = p => p + Date.now() + Math.random().toString(36).slice(2, 7);
+const setStatus = t => { const e = $('#statusLine'); if (e) e.textContent = t; };
+try { viewer = localStorage.getItem('rc.viewer') || ''; } catch(e) {}
+
+/* media straight from Google Drive (Nov 11 rule: no media in Supabase) */
+function media(m){
+  m = Object.assign({}, m);
+  if (m.drive){
+    if (m.kind === 'video') m.dsrc = 'https://drive.google.com/file/d/' + encodeURIComponent(m.drive) + '/preview';
+    else m.src = 'https://lh3.googleusercontent.com/d/' + encodeURIComponent(m.drive) + '=w1600';
+  }
+  return m;
+}
+function noAccess(img){ const n = +(img.dataset.au || 0), id = img.dataset.drive; if (!id) return;
+  if (n < 2){ img.dataset.au = n + 1; img.src = 'https://lh3.googleusercontent.com/d/' + encodeURIComponent(id) + '=w1600?authuser=' + (n + 1); return; }
+  const b = document.createElement('div'); b.className = 'noaccess';
+  b.innerHTML = '<b>Can’t show this mockup here</b><span>It lives in Google Drive and this browser isn’t signed in to an account that can see it.</span><a href="https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view" target="_blank" rel="noopener">Open it in Drive</a>';
+  img.replaceWith(b); }
+/* the frame takes the mockup's real shape once it loads, so pins sit on the picture and nothing is squashed */
+function fitR(img){ if (img.naturalWidth && img.naturalHeight) img.parentNode.style.setProperty('--r', (img.naturalWidth / img.naturalHeight).toFixed(4)); }
+function fitDvid(){ document.querySelectorAll('.frame iframe.dvid').forEach(f => {
+  const b = f.parentElement, R = parseFloat(getComputedStyle(b).getPropertyValue('--r')) || 9 / 16, IW = R < 1 ? 405 : 720, w = b.clientWidth;
+  f.style.width = IW + 'px'; f.style.height = (IW / R) + 'px'; if (w) f.style.transform = 'scale(' + (w / IW) + ')'; }); }
+window.addEventListener('resize', fitDvid);
+
+/* ---------------- boot ---------------- */
+async function boot(){
+  if (!TOKEN){ $('#ideas').innerHTML = '<div class="intro"><p>Open the Diva link you were sent.</p></div>'; return; }
+  let b;
+  try { b = await SB.rpc('get_brief', { p_token: TOKEN }); }
+  catch(e){ $('#ideas').innerHTML = '<div class="intro"><p>Could not load this page. ' + esc(e.message) + '</p></div>'; return; }
+  if (!b){ $('#ideas').innerHTML = '<div class="intro"><p>This link is not valid any more. Ask Hannes for a new one.</p></div>'; return; }
+  const d = b.data || {};
+  if (d.kind !== 'diva'){ location.replace('./' + location.search + location.hash); return; }   /* a CRAFT brief: send it to CRAFT */
+  SLUG = b.slug || ''; round = b.round || 1;
+  IDEAS = (d.ideas || []).map(i => Object.assign({}, i, { mocks: (i.mocks || []).map(media) }));
+  IDEAS.forEach(i => i.mocks.forEach(m => { MOCKS[m.id] = Object.assign({ idea: i.id }, m); }));
+  const title = d.title || b.title || 'Ideas';
+  document.title = 'Diva · ' + title;
+  $('#mTitleBar').textContent = title;
+  $('#introLab').textContent = title + (d.brand_name ? ' · ' + d.brand_name : '');
+  $('#intro').hidden = false;
+  build();
+  try { notes = (await SB.rpc('get_notes', { p_token: TOKEN }) || []).map(fromRow); } catch(e) { notes = []; }
+  redraw();
+  setStatus('Notes are shared with everyone on this link');
+  if (!viewer) askName();
+}
+
+/* ---------------- build once ---------------- */
+const ICON_OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>';
+const ICON_NO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>';
+const ICON_EXP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3H3v6M15 3h6v6M9 21H3v-6M15 21h6v-6"/></svg>';
+const TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>';
+const PEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>';
+
+function mockHtml(m){
+  const R = ratioNum(m.ratio) || (m.kind === 'video' ? 9 / 16 : 1);
+  const inner = m.kind === 'video'
+    ? (m.dsrc ? '<iframe class="dvid" src="' + m.dsrc + '" allow="autoplay; fullscreen" allowfullscreen title="' + esc(m.label) + '"></iframe>'
+              : '<video src="' + esc(m.src) + '" controls playsinline preload="metadata"></video>')
+    : '<img src="' + esc(m.src) + '" alt="Mockup ' + esc(m.label) + '" referrerpolicy="no-referrer" onload="fitR(this)"' + (m.drive ? ' data-drive="' + esc(m.drive) + '" onerror="noAccess(this)"' : '') + '>';
+  return '<div class="mock" id="m-' + m.id + '">' +
+    '<div class="mock-hd"><span class="ml">' + esc(m.label) + '</span><span class="mc" id="mc-' + m.id + '"></span></div>' +
+    '<div class="frame" data-mock="' + m.id + '" data-kind="' + m.kind + '" style="--r:' + R.toFixed(4) + '">' + inner +
+      '<button class="zoom" type="button" data-big="' + m.id + '" title="Open larger">' + ICON_EXP + 'Expand</button></div>' +
+    (m.kind === 'video'
+      ? '<div class="vbar">' + (m.dsrc ? 'at <input class="vtime" id="vx-' + m.id + '" placeholder="0:12" inputmode="numeric" aria-label="Second in the video">'
+                                       : 'at <b id="vn-' + m.id + '">0:00</b>') +
+        '<button class="btn sm" type="button" data-moment="' + m.id + '">Note this moment</button></div>' : '') +
+  '</div>';
+}
+function build(){
+  const box = $('#ideas');
+  box.innerHTML = '';
+  IDEAS.forEach((i, k) => {
+    const el = document.createElement('section');
+    el.className = 'idea'; el.id = 'i-' + i.id;
+    el.innerHTML =
+      '<div class="idea-hd"><div class="num">' + (k + 1) + '</div>' +
+        '<div class="idea-tx"><h2>' + esc(i.title) + '</h2><p class="napkin">' + esc(i.napkin) + '</p></div>' +
+        '<span class="stamp" id="s-' + i.id + '" hidden></span></div>' +
+      '<div class="verdict">' +
+        '<button class="vbtn ok" type="button" data-ok="' + i.id + '" aria-pressed="false">' + ICON_OK + 'Approve</button>' +
+        '<button class="vbtn no" type="button" data-kill="' + i.id + '" aria-pressed="false">' + ICON_NO + 'Kill</button>' +
+        '<span class="vlist" id="w-' + i.id + '"></span></div>' +
+      (i.mocks.length ? '<div class="mocks">' + i.mocks.map(mockHtml).join('') + '</div>' : '') +
+      '<div class="lower" id="l-' + i.id + '"><div class="notes" id="n-' + i.id + '"></div></div>' +
+      '<div class="composer" id="k-' + i.id + '" hidden></div>' +
+      '<div class="tnote"><textarea class="tx" id="tn-' + i.id + '" placeholder="A note on this idea"></textarea>' +
+        '<div class="row"><button class="btn" type="button" data-tn="' + i.id + '">Leave note</button>' +
+        '<span class="status">Enter to save, Shift + Enter for a new line</span></div></div>';
+    box.appendChild(el);
+  });
+  /* Dillon owes Hannes napkin ideas too: a box for anything that isn't about one idea */
+  const g = document.createElement('section');
+  g.className = 'idea general'; g.id = 'i-general';
+  g.innerHTML = '<div class="idea-hd"><div class="idea-tx"><h3>Anything else</h3>' +
+    '<p class="ghint">Not about one idea: a napkin idea of your own, a thought on the whole set.</p></div></div>' +
+    '<div class="lower"><div class="notes" id="n-general"></div></div>' +
+    '<div class="tnote"><textarea class="tx" id="tn-general" placeholder="A napkin idea or a general thought"></textarea>' +
+    '<div class="att"><label class="attbtn" for="gFile">Attach images</label><input type="file" id="gFile" accept="image/*" multiple hidden></div><div id="gPrev"></div>' +
+    '<div class="row"><button class="btn" type="button" data-tn="general">Add</button><span class="status">Enter to save, Shift + Enter for a new line</span></div></div>';
+  box.appendChild(g);
+  gImgs.length = 0; gDraw = wireAttach($('#gFile'), $('#gPrev'), gImgs);
+  requestAnimationFrame(fitDvid);
+  /* our own <video> (not Drive): show the playhead so the moment is exact */
+  document.querySelectorAll('.frame video').forEach(v => {
+    const id = v.closest('.frame').dataset.mock, o = document.getElementById('vn-' + id);
+    const tick = () => { if (o) o.textContent = mmss(v.currentTime || 0); };
+    v.addEventListener('timeupdate', tick); v.addEventListener('seeked', tick);
+  });
+  nameModal();
+}
+
+/* ---------------- verdicts: Approve / Kill per idea, one per reviewer ---------------- */
+function verdictsOf(id){ return notes.filter(n => n.kind === 'verdict' && n.assetId === id && n.round === round).sort((p, q) => (p.createdAt || '').localeCompare(q.createdAt || '')); }
+function myVerdict(id){ return verdictsOf(id).find(n => whoKey(n.author) === whoKey(viewer)) || null; }
+function overall(id){ const vs = verdictsOf(id); if (!vs.length) return null; return vs.find(v => v.state === 'killed') || vs[vs.length - 1]; }
+async function setVerdict(id, state){
+  if (!viewer){ draft = { verdict: { id, state } }; askName(); return; }
+  const cur = myVerdict(id);
+  const vid = cur ? cur.id : 'v_' + SLUG + '_' + id + '_r' + round + '_' + whoKey(viewer);
+  const rec = (cur && cur.state === state) ? null      /* pressing the same one again clears it */
+    : { id: vid, kind: 'verdict', assetId: id, round, state, author: viewer, createdAt: new Date().toISOString(), x: null, y: null, t: null, text: '' };
+  notes = notes.filter(n => n.id !== vid); if (rec) notes.push(rec);
+  redraw();
+  try { rec ? await SB.rpc('put_note', { p_token: TOKEN, p: rec }) : await SB.rpc('del_note', { p_token: TOKEN, p_id: vid }); }
+  catch(e){ setStatus('That did not save. ' + e.message); }
+}
+function drawVerdicts(){
+  let ok = 0, kill = 0;
+  IDEAS.forEach(i => {
+    const v = overall(i.id), me = myVerdict(i.id), sec = document.getElementById('i-' + i.id);
+    if (sec){ v ? sec.dataset.v = v.state : delete sec.dataset.v; }
+    const st = document.getElementById('s-' + i.id);
+    if (st){ st.hidden = !v; if (v){ st.dataset.s = v.state; st.textContent = v.state === 'approved' ? 'Approved' : 'Killed'; } }
+    const a = document.querySelector('[data-ok="' + i.id + '"]'), k = document.querySelector('[data-kill="' + i.id + '"]');
+    if (a) a.setAttribute('aria-pressed', String(!!me && me.state === 'approved'));
+    if (k) k.setAttribute('aria-pressed', String(!!me && me.state === 'killed'));
+    const w = document.getElementById('w-' + i.id);
+    if (w) w.innerHTML = verdictsOf(i.id).map(x => '<span class="vchip" data-s="' + x.state + '">' + (x.state === 'approved' ? '&#10003; ' : '&#10007; ') + esc(x.author) + '</span>').join('');
+    if (v && v.state === 'approved') ok++; if (v && v.state === 'killed') kill++;
+  });
+  const t = $('#tally'), left = IDEAS.length - ok - kill;
+  t.textContent = ok + ' approved · ' + kill + ' killed' + (left ? ' · ' + left + ' to go' : '');
+  left ? delete t.dataset.s : t.dataset.s = 'done';
+}
+
+/* ---------------- notes ---------------- */
+function ideaNotes(id){
+  const ms = new Set((IDEAS.find(i => i.id === id) || { mocks: [] }).mocks.map(m => m.id));
+  return notes.filter(n => n.kind === 'note' && n.round === round && (n.assetId === id || ms.has(n.assetId)))
+              .sort((p, q) => (p.createdAt || '').localeCompare(q.createdAt || ''));
+}
+function imgList(v){ if (!v) return []; if (v.charAt(0) === '['){ try { return JSON.parse(v); } catch(e){ return []; } } return [v]; }
+function imgPack(a){ return !a.length ? null : a.length === 1 ? a[0] : JSON.stringify(a); }
+function imgHtml(n){ const l = imgList(n.img); const h = l.map(u => '<img class="note-att" src="' + esc(u) + '" alt="Reference attached by ' + esc(n.author) + '">').join(''); return l.length > 1 ? '<div class="atts">' + h + '</div>' : h; }
+function actUI(n){
+  if (!viewer || whoKey(n.author) !== whoKey(viewer)) return '';
+  return '<span class="note-act"><button class="icon-btn" type="button" data-edit="' + n.id + '" title="Edit your note" aria-label="Edit your note">' + PEN + '</button>' +
+    (pendingDel === n.id ? '<span class="confirm">Delete? <button class="yes" type="button" data-delyes="' + n.id + '">Yes</button><button type="button" data-delno="1">No</button></span>'
+                         : '<button class="icon-btn" type="button" data-del="' + n.id + '" title="Delete your note" aria-label="Delete your note">' + TRASH + '</button>') + '</span>';
+}
+function bodyHtml(n){
+  if (editing === n.id) return '<div class="note-edit"><textarea data-edtext="' + n.id + '">' + esc(n.text) + '</textarea><div class="row"><button class="btn sm" type="button" data-edsave="' + n.id + '">Save</button><button class="btn sm ghost" type="button" data-edcancel="1">Cancel</button></div></div>';
+  return n.text ? '<div class="note-t">' + esc(n.text) + '</div>' : '';
+}
+function where(n){
+  const m = MOCKS[n.assetId];
+  if (!m) return 'on the idea';
+  if (n.t != null) return esc(m.label) + ' at <button class="ts" type="button" data-seek="' + n.t + '" data-m="' + m.id + '">' + mmss(n.t) + '</button>';
+  return esc(m.label) + (n.x != null ? ', pinned' : '');
+}
+function redraw(){
+  IDEAS.forEach(i => {
+    const list = ideaNotes(i.id);
+    /* pins: numbered in the order they were left, across the idea's mockups */
+    i.mocks.forEach(m => {
+      const fr = document.querySelector('.frame[data-mock="' + m.id + '"]'); if (!fr) return;
+      fr.querySelectorAll('.pin,.pintip').forEach(p => p.remove());
+      const c = document.getElementById('mc-' + m.id), mine = list.filter(n => n.assetId === m.id);
+      if (c) c.textContent = mine.length ? mine.length + (mine.length === 1 ? ' note' : ' notes') : '';
+      if (m.kind !== 'image') return;
+      const tip = document.createElement('div'); tip.className = 'pintip'; tip.hidden = true; fr.appendChild(tip);
+      list.forEach((n, k) => {
+        if (n.assetId !== m.id || n.x == null) return;
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'pin'; b.textContent = k + 1; b.style.left = n.x + '%'; b.style.top = n.y + '%';
+        b.setAttribute('aria-label', 'Note ' + (k + 1) + ' by ' + n.author + ': ' + n.text);
+        const show = () => { tip.innerHTML = '<span class="who">Note ' + (k + 1) + ' · <b>' + esc(n.author) + '</b></span><div class="txt">' + esc(n.text) + '</div>';
+          tip.hidden = false; tip.style.left = n.x + '%'; tip.style.top = n.y + '%';
+          tip.style.transform = 'translate(' + (n.x > 55 ? 'calc(-100% - 16px)' : '16px') + ',' + (n.y > 60 ? 'calc(-100% - 6px)' : '6px') + ')'; };
+        const hide = () => { tip.hidden = true; };
+        b.addEventListener('pointerenter', ev => { if (ev.pointerType === 'mouse') show(); });
+        b.addEventListener('pointerleave', ev => { if (ev.pointerType === 'mouse') hide(); });
+        b.addEventListener('focus', show); b.addEventListener('blur', hide);
+        b.addEventListener('click', ev => { ev.stopPropagation(); show();
+          const row = document.getElementById('nr-' + n.id);
+          if (row){ row.scrollIntoView({ block: 'center', behavior: 'smooth' }); row.classList.add('flash'); setTimeout(() => row.classList.remove('flash'), 1400); } });
+        fr.appendChild(b);
+      });
+    });
+    const box = document.getElementById('n-' + i.id);
+    if (box) box.innerHTML = list.length ? list.map((n, k) =>
+      '<div class="note" id="nr-' + n.id + '"><div class="note-n' + (n.x == null && n.t == null ? ' flat' : '') + '">' + (k + 1) + '</div><div class="note-b">' +
+      '<div class="note-meta"><b>' + esc(n.author) + '</b> · ' + where(n) + actUI(n) + '</div>' + bodyHtml(n) + imgHtml(n) +
+      (n.link ? '<a class="note-link" href="' + esc(n.link) + '" target="_blank" rel="noopener">' + esc(n.link) + '</a>' : '') + '</div></div>').join('')
+      : '<div class="empty">No notes yet.</div>';
+  });
+  const g = notes.filter(n => n.kind === 'note' && n.assetId === 'general' && n.round === round).sort((p, q) => (p.createdAt || '').localeCompare(q.createdAt || ''));
+  const gb = document.getElementById('n-general');
+  if (gb) gb.innerHTML = g.length ? g.map((n, k) => '<div class="note" id="nr-' + n.id + '"><div class="note-n flat">' + (k + 1) + '</div><div class="note-b"><div class="note-meta"><b>' + esc(n.author) + '</b>' + actUI(n) + '</div>' + bodyHtml(n) + imgHtml(n) + '</div></div>').join('') : '';
+  drawVerdicts(); drawDone(); drawWho();
+}
+
+async function persist(n){
+  notes = notes.concat([n]); redraw();
+  try { await SB.rpc('put_note', { p_token: TOKEN, p: n }); } catch(e){ setStatus('That note did not save. ' + e.message); }
+}
+async function removeNote(id){
+  notes = notes.filter(n => n.id !== id); pendingDel = null; redraw();
+  try { await SB.rpc('del_note', { p_token: TOKEN, p_id: id }); } catch(e){ setStatus('That did not delete. ' + e.message); }
+}
+async function saveEdit(id){
+  const ta = document.querySelector('[data-edtext="' + id + '"]'), n = notes.find(x => x.id === id);
+  if (!ta || !n) return;
+  const t = ta.value.trim(); editing = null;
+  if (t === n.text) return redraw();
+  n.text = t; redraw();
+  try { await SB.rpc('put_note', { p_token: TOKEN, p: n }); } catch(e){ setStatus('That edit did not save. ' + e.message); }
+}
+
+/* the composer for a pin or a video moment, under the idea */
+function openDraft(mockId, at){
+  const m = MOCKS[mockId]; if (!m) return;
+  if (!viewer){ draft = { mockId, at }; askName(); return; }
+  document.querySelectorAll('.composer').forEach(k => { k.hidden = true; k.innerHTML = ''; });
+  const k = document.getElementById('k-' + m.idea); if (!k) return;
+  k.hidden = false;
+  k.innerHTML = '<div class="where">Note on <b>' + esc(m.label) + '</b>' + (at.t != null ? ' at <b>' + mmss(at.t) + '</b>' : ', pinned where you clicked') + '</div>' +
+    '<textarea class="tx" id="dText" placeholder="What do you think?"></textarea>' +
+    '<div class="att"><label class="attbtn" for="dFile">Attach images</label><input type="file" id="dFile" accept="image/*" multiple hidden>' +
+    '<input type="text" class="tx" id="dLink" placeholder="or paste a link"></div><div id="dPrev"></div>' +
+    '<div class="row"><button class="btn" type="button" id="dSave">Leave note</button><button class="btn ghost" type="button" id="dCancel">Cancel</button>' +
+    '<span class="status">Enter to save, Shift + Enter for a new line</span></div>';
+  const ta = k.querySelector('#dText'), att = [];
+  wireAttach(k.querySelector('#dFile'), k.querySelector('#dPrev'), att);
+  try { ta.focus({ preventScroll: true }); } catch(e){ ta.focus(); }
+  k.scrollIntoView({ block: 'nearest' });
+  const close = () => { k.hidden = true; k.innerHTML = ''; };
+  const save = async () => {
+    const t = ta.value.trim(), link = k.querySelector('#dLink').value.trim();
+    if (!t && !link && !att.length) return;
+    close();
+    await persist({ id: newId('n'), kind: 'note', assetId: m.id, round, x: at.x ?? null, y: at.y ?? null, t: at.t ?? null,
+                    author: viewer, text: t, img: imgPack(att), link: link || null, createdAt: new Date().toISOString() });
+  };
+  ta.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing){ ev.preventDefault(); save(); } if (ev.key === 'Escape') close(); });
+  k.querySelector('#dSave').onclick = save; k.querySelector('#dCancel').onclick = close;
+}
+/* typed note on the idea (or the "Anything else" box) */
+const gImgs = []; let gDraw = () => {};
+async function typeNote(id){
+  const ta = document.getElementById('tn-' + id); if (!ta) return;
+  const t = ta.value.trim(), imgs = id === 'general' ? gImgs : [];
+  if (!t && !imgs.length) return;
+  if (!viewer){ draft = { typed: id }; askName(); return; }   /* the text stays in the box until they've named themselves */
+  ta.value = '';
+  const img = imgPack(imgs.splice(0)); if (id === 'general') gDraw();
+  await persist({ id: newId(id === 'general' ? 'g' : 'n'), kind: 'note', assetId: id, round, x: null, y: null, t: null,
+                  author: viewer, text: t, img, link: null, createdAt: new Date().toISOString() });
+}
+function wireAttach(input, prev, list){
+  const draw = () => {
+    prev.innerHTML = list.length ? '<div class="prevs">' + list.map((u, i) => '<div class="prev"><img src="' + u + '" alt="Attached ' + (i + 1) + '"><button class="drop" type="button" data-i="' + i + '">Remove</button></div>').join('') + '</div>' : '';
+    prev.querySelectorAll('.drop').forEach(b => b.onclick = () => { list.splice(+b.dataset.i, 1); draw(); });
+  };
+  input.addEventListener('change', async ev => {
+    for (const f of [...(ev.target.files || [])].slice(0, 10 - list.length)){ try { list.push(await shrink(f, 720, .65)); } catch(e){} }
+    ev.target.value = ''; draw();
+  });
+  return draw;
+}
+function shrink(file, max, q){
+  return new Promise((res, rej) => { const r = new FileReader(); r.onerror = rej;
+    r.onload = () => { const im = new Image(); im.onerror = rej;
+      im.onload = () => { const s = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(im.width * s)); c.height = Math.max(1, Math.round(im.height * s));
+        const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+        res(c.toDataURL('image/jpeg', q)); };
+      im.src = r.result; };
+    r.readAsDataURL(file); });
+}
+
+/* ---------------- done: one marker per person per round (CRAFT's d_ rows) ---------------- */
+function doneMarks(){ return notes.filter(n => n.kind === 'done' && n.round === round); }
+function myDone(){ return doneMarks().find(n => whoKey(n.author) === whoKey(viewer)) || null; }
+async function markDone(){
+  if (!viewer){ draft = { done: true }; askName(); return; }
+  const cur = myDone();
+  if (cur) return removeNote(cur.id);   /* pressing it again takes it back */
+  await persist({ id: 'd_' + SLUG + '_r' + round + '_' + whoKey(viewer), kind: 'done', assetId: 'general', round, x: null, y: null, t: null,
+                  author: viewer, text: '', createdAt: new Date().toISOString() });
+  setStatus('Thanks, Hannes can see you’ve finished.');
+}
+function drawDone(){
+  const bar = $('#doneBar'), l = doneMarks();
+  bar.hidden = !l.length;
+  bar.innerHTML = l.length ? 'Finished: ' + l.map(n => { const d = new Date(n.createdAt); return '<b>' + esc(n.author) + '</b>' + (isNaN(d) ? '' : ' (' + d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ')'); }).join(', ') : '';
+}
+let openLogged = false, QUIET = false;
+try { if (Q.get('quiet')) localStorage.setItem('rc.quiet', '1'); QUIET = localStorage.getItem('rc.quiet') === '1'; } catch(e) {}
+function drawWho(){
+  $('#who').innerHTML = viewer
+    ? '<span>Reviewing as <b>' + esc(viewer) + '</b> <button class="linkbtn" id="chWho" type="button">change</button></span>' +
+      '<button class="donebtn' + (myDone() ? ' is-done' : '') + '" id="doneBtn" type="button">' + (myDone() ? 'Done &#10003;' : 'Done') + '</button>'
+    : '<button class="linkbtn" id="chWho" type="button">Add your name</button>';
+  $('#chWho').onclick = askName;
+  const d = $('#doneBtn'); if (d) d.onclick = markDone;
+  if (!openLogged && !QUIET && viewer && TOKEN){ openLogged = true; SB.rpc('log_open', { p_token: TOKEN, p_author: viewer }).catch(() => {}); }
+}
+
+/* ---------------- name popup ---------------- */
+function nameModal(){
+  if ($('#nameModal')) return;
+  const box = document.createElement('div');
+  box.className = 'modal'; box.id = 'nameModal'; box.hidden = true;
+  box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'nmH');
+  box.innerHTML = '<div class="modal-box"><h2 id="nmH">Who&rsquo;s reviewing?</h2><p>Add your name once so your calls and notes show as yours.</p>' +
+    '<input type="text" id="nameInput" placeholder="Your name" autocomplete="name">' +
+    '<div class="row"><button class="btn" type="button" id="nameSave">Save</button><button class="btn ghost" type="button" id="nameSkip">Not now</button></div></div>';
+  document.body.appendChild(box);
+  $('#nameSkip').onclick = () => { box.hidden = true; draft = null; };
+  box.addEventListener('keydown', ev => { if (ev.key === 'Escape') box.hidden = true; });
+  const save = () => {
+    const v = $('#nameInput').value.trim(); if (!v) return;
+    viewer = v; try { localStorage.setItem('rc.viewer', v); } catch(e) {}
+    box.hidden = true; redraw();
+    const d = draft; draft = null;
+    if (!d) return;
+    if (d.verdict) return setVerdict(d.verdict.id, d.verdict.state);
+    if (d.done) return markDone();
+    if (d.typed) return typeNote(d.typed);
+    if (d.mockId) return openDraft(d.mockId, d.at);
+  };
+  $('#nameSave').onclick = save;
+  $('#nameInput').addEventListener('keydown', ev => { if (ev.key === 'Enter'){ ev.preventDefault(); save(); } });
+}
+function askName(){ const b = $('#nameModal'); if (!b) return; b.hidden = false; const i = $('#nameInput'); i.value = viewer || ''; try { i.focus({ preventScroll: true }); } catch(e){ i.focus(); } }
+
+/* ---------------- expanded view: the real tile and the idea's notes move in, so pins come along ---------------- */
+const big = document.createElement('div');
+big.className = 'modal'; big.hidden = true;
+big.innerHTML = '<div class="modal-in" role="dialog" aria-modal="true" aria-labelledby="bigT"><div class="modal-hd"><div><h3 id="bigT"></h3><div class="sub" id="bigS"></div></div>' +
+  '<button class="btn ghost" type="button" id="bigX">Close</button></div><div class="modal-body"><div id="bigM"></div><div id="bigN"></div></div></div>';
+document.body.appendChild(big);
+let bigId = null;
+function openBig(id){
+  if (bigId) closeBig();
+  const m = MOCKS[id]; if (!m) return;
+  const tile = document.getElementById('m-' + id), low = document.getElementById('l-' + m.idea), k = document.getElementById('k-' + m.idea);
+  const idea = IDEAS.find(i => i.id === m.idea);
+  bigId = id;
+  $('#bigT').textContent = m.label; $('#bigS').textContent = idea ? idea.title : '';
+  [tile, low, k].forEach(el => { const ph = document.createElement('div'); ph.id = 'ph-' + el.id; el.after(ph); });
+  $('#bigM').appendChild(tile); $('#bigN').appendChild(k); $('#bigN').appendChild(low);
+  big.hidden = false; $('#bigX').focus(); requestAnimationFrame(fitDvid);
+}
+function closeBig(){
+  if (!bigId) return;
+  const m = MOCKS[bigId];
+  ['m-' + bigId, 'l-' + m.idea, 'k-' + m.idea].forEach(i => { const el = document.getElementById(i), ph = document.getElementById('ph-' + i); if (el && ph) ph.replaceWith(el); });
+  big.hidden = true; bigId = null; requestAnimationFrame(fitDvid);
+}
+$('#bigX').onclick = closeBig;
+big.addEventListener('click', ev => { if (ev.target === big) closeBig(); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && bigId) closeBig(); });
+
+/* ---------------- one click handler ---------------- */
+document.addEventListener('click', ev => {
+  const t = ev.target.closest ? ev.target : null; if (!t) return;
+  let e;
+  if ((e = t.closest('[data-ok]'))) return setVerdict(e.dataset.ok, 'approved');
+  if ((e = t.closest('[data-kill]'))) return setVerdict(e.dataset.kill, 'killed');
+  if ((e = t.closest('[data-big]'))){ ev.stopPropagation(); return openBig(e.dataset.big); }
+  if ((e = t.closest('[data-tn]'))) return typeNote(e.dataset.tn);
+  if ((e = t.closest('[data-moment]'))){
+    const id = e.dataset.moment, x = document.getElementById('vx-' + id), v = document.querySelector('.frame[data-mock="' + id + '"] video');
+    if (v){ v.pause(); return openDraft(id, { t: +(v.currentTime || 0).toFixed(1) }); }
+    return openDraft(id, { t: mmssToSec(x && x.value) });
+  }
+  if ((e = t.closest('[data-seek]'))){
+    const v = document.querySelector('.frame[data-mock="' + e.dataset.m + '"] video');
+    if (v){ v.currentTime = +e.dataset.seek; v.pause(); v.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    else { const x = document.getElementById('vx-' + e.dataset.m); if (x){ x.value = mmss(+e.dataset.seek); x.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }
+    return;
+  }
+  if ((e = t.closest('[data-edit]'))){ editing = e.dataset.edit; redraw(); const ta = document.querySelector('[data-edtext="' + editing + '"]'); if (ta){ ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } return; }
+  if ((e = t.closest('[data-edsave]'))) return saveEdit(e.dataset.edsave);
+  if (t.closest('[data-edcancel]')){ editing = null; return redraw(); }
+  if ((e = t.closest('[data-delyes]'))) return removeNote(e.dataset.delyes);
+  if (t.closest('[data-delno]')){ pendingDel = null; return redraw(); }
+  if ((e = t.closest('[data-del]'))){ pendingDel = e.dataset.del; return redraw(); }
+  /* click a mockup image: pin a note on that spot */
+  const img = t.closest('.frame[data-kind="image"] img');
+  if (img){
+    const r = img.getBoundingClientRect(), W = img.naturalWidth, H = img.naturalHeight;
+    /* the image is letterboxed inside its frame (object-fit: contain): measure against the drawn picture, not the box */
+    let w = r.width, h = r.height, ox = 0, oy = 0;
+    if (W && H){ const s = Math.min(r.width / W, r.height / H); w = W * s; h = H * s; ox = (r.width - w) / 2; oy = (r.height - h) / 2; }
+    const x = (ev.clientX - r.left - ox) / w * 100, y = (ev.clientY - r.top - oy) / h * 100;
+    if (x < 0 || x > 100 || y < 0 || y > 100) return;
+    openDraft(img.closest('.frame').dataset.mock, { x: +x.toFixed(2), y: +y.toFixed(2) });
+  }
+});
+document.addEventListener('keydown', ev => {
+  const ta = ev.target.closest && ev.target.closest('[data-edtext]');
+  if (ta){ if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing){ ev.preventDefault(); saveEdit(ta.dataset.edtext); } if (ev.key === 'Escape'){ editing = null; redraw(); } return; }
+  const tn = ev.target.id && ev.target.id.indexOf('tn-') === 0 ? ev.target : null;
+  if (tn && ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing){ ev.preventDefault(); typeNote(tn.id.slice(3)); }
+});
+
+boot();
+</script>
+</body>
+</html>

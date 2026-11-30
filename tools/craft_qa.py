@@ -115,7 +115,9 @@ def qa(slug, token):
 def main(slugs):
     dsn = (ROOT / ".dsn").read_text().strip()
     with psycopg.connect(dsn) as c:
-        rows = c.execute("select slug, creator_token from public.briefs order by slug").fetchall()
+        # Nov 30: Diva pages share the table but hold idea mockups, not ads; tools/diva_from_forge.py checks them
+        rows = c.execute("select slug, creator_token from public.briefs"
+                         " where coalesce(data->>'kind', '') <> 'diva' order by slug").fetchall()
     rows = [r for r in rows if not slugs or r[0] in slugs]
     rows = [r for r in rows if not str(r[0]).startswith("FORGE-")]   # Oct 19: FORGE idea boards share the table but hold no ads
     bad = 0
