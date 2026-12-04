@@ -1,0 +1,1867 @@
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Review Canvas</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
+<style>
+:root{
+  --ground:#eef0ec; --surface:#fbfcfa; --raise:#ffffff;
+  --ink:#151a16; --muted:#6a7268; --faint:#8d958a;
+  --line:#d8dcd4; --line-soft:#e4e8e0;
+  --accent:#b3271f; --accent-ink:#ffffff;
+  --ok:#2f6f4e; --warn:#8a6414;
+  --shadow:0 1px 2px rgba(21,26,22,.06),0 8px 24px rgba(21,26,22,.06);
+  --r:10px;
+  --ui:'Archivo',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --prose:'Source Serif 4',Georgia,'Times New Roman',serif;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --ground:#131612; --surface:#1b1f1a; --raise:#222721;
+    --ink:#e8ece6; --muted:#97a093; --faint:#79826f;
+    --line:#2b3129; --line-soft:#242a22;
+    --accent:#e05b4f; --accent-ink:#1a0f0e;
+    --ok:#6cc79a; --warn:#d5a94b;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35);
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --ground:#131612; --surface:#1b1f1a; --raise:#222721;
+  --ink:#e8ece6; --muted:#97a093; --faint:#79826f;
+  --line:#2b3129; --line-soft:#242a22;
+  --accent:#e05b4f; --accent-ink:#1a0f0e;
+  --ok:#6cc79a; --warn:#d5a94b;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font-family:var(--ui);
+  font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+h1,h2,h3{margin:0;text-wrap:balance;font-weight:600;letter-spacing:-.011em}
+p{margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+
+/* ---------- top bar ---------- */
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:40;background:var(--surface);
+  border-bottom:1px solid var(--line);padding-block:10px}
+.bar-in{max-width:1420px;margin:0 auto;padding-inline:16px;
+  display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.mark{display:flex;align-items:baseline;gap:9px;min-width:0}
+.mark b{font-size:15px;font-weight:700;letter-spacing:-.02em;white-space:nowrap}
+.mark span{font-size:11.5px;color:var(--faint);letter-spacing:.09em;text-transform:uppercase;white-space:nowrap}
+.bar-sp{flex:1 1 auto}
+.rounds{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.rnd{border:1px solid var(--line);background:var(--surface);border-radius:999px;
+  padding:5px 13px;font-size:12.5px;font-weight:500;color:var(--muted);white-space:nowrap}
+.rnd[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--ground)}
+.rnd[disabled]{opacity:.45;cursor:default}
+.who{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);white-space:nowrap}
+/* view switch, demo only: in production the link decides the view */
+.vsw{display:flex;gap:0;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.vsw button{border:0;background:var(--surface);color:var(--muted);padding:5px 12px;
+  font-size:12px;font-weight:600;white-space:nowrap}
+.vsw button[aria-pressed="true"]{background:var(--ink);color:var(--ground)}
+.roundstate{font-size:12px;font-weight:600;padding:4px 11px;border-radius:999px;white-space:nowrap;
+  background:var(--line-soft);color:var(--muted)}
+.roundstate[data-s="done"]{background:color-mix(in srgb,var(--ok) 17%,transparent);color:var(--ok)}
+.roundstate[data-s="changes"]{background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--accent)}
+.who b{color:var(--ink);font-weight:600}
+.donebtn{position:relative;border:0;border-radius:999px;padding:7px 15px;
+  background:var(--accent);color:var(--accent-ink);font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer}
+.donebtn:not(.is-done){animation:donePulse 2s ease-out infinite}
+.donebtn.is-done{background:color-mix(in srgb,var(--ok) 17%,transparent);color:var(--ok);animation:none}
+@keyframes donePulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 55%,transparent)}
+  70%{box-shadow:0 0 0 10px color-mix(in srgb,var(--accent) 0%,transparent)}
+  100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 0%,transparent)}}
+@media (prefers-reduced-motion:reduce){.donebtn:not(.is-done){animation:none}}
+.donewrap{position:relative;display:inline-flex}
+.donetip{position:absolute;top:calc(100% + 10px);right:0;z-index:40;width:230px;max-width:calc(100vw - 32px);white-space:normal;text-align:left;
+  background:var(--ink);color:var(--ground);font-size:12.5px;line-height:1.4;font-weight:500;
+  padding:9px 30px 9px 12px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.18)}
+.donetip[hidden]{display:none}
+.donetip::before{content:"";position:absolute;top:-6px;right:28px;width:12px;height:12px;
+  background:var(--ink);transform:rotate(45deg);border-radius:2px}
+.donetip button{position:absolute;top:5px;right:6px;border:0;background:none;color:inherit;
+  font-size:15px;line-height:1;padding:3px 5px;cursor:pointer;opacity:.75}
+.linkbtn{background:none;border:none;padding:0;color:var(--accent);
+  font-size:12.5px;font-weight:500;text-decoration:underline;text-underline-offset:2px}
+
+/* ---------- shell ---------- */
+.shell{max-width:1420px;margin:0 auto;padding-inline:16px;padding-block:22px 64px;
+  display:grid;grid-template-columns:352px minmax(0,1fr);gap:26px;align-items:start}
+@media (max-width:980px){.shell{grid-template-columns:minmax(0,1fr);gap:18px}}
+
+/* ---------- context rail ---------- */
+.rail{position:sticky;top:calc(env(safe-area-inset-top,0px) + 74px);
+  max-height:calc(100dvh - env(safe-area-inset-top,0px) - 92px);overflow-y:auto;
+  display:flex;flex-direction:column;gap:2px;
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r);
+  box-shadow:var(--shadow);overscroll-behavior:contain}
+@media (max-width:980px){.rail{position:static;max-height:none;overflow:visible}}
+.rail-hd{padding:16px 17px 14px;border-bottom:1px solid var(--line-soft)}
+.eyebrow{font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.rail-hd h1{font-size:19px;margin-top:5px;line-height:1.25}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:11px}
+.chip{font-size:11px;font-weight:600;letter-spacing:.04em;padding:3px 8px;border-radius:5px;
+  background:var(--line-soft);color:var(--muted);text-transform:uppercase}
+.chip.live{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.sec{padding:14px 17px;border-bottom:1px solid var(--line-soft)}
+.sec:last-child{border-bottom:0}
+.sec h2{font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.sec .prose{font-family:var(--prose);font-size:15.5px;line-height:1.52;margin-top:7px}
+.sec .plain{font-size:13.5px;line-height:1.5;margin-top:7px;color:var(--muted)}
+.kv{margin-top:8px;font-size:13px}
+.kv div{display:flex;gap:9px;padding:3px 0}
+.kv dt{color:var(--faint);min-width:58px;flex:0 0 auto}
+.kv dd{margin:0;color:var(--ink);font-variant-numeric:tabular-nums}
+.copyblock{margin-top:8px;border-left:2px solid var(--line);padding-left:11px}
+.copyblock .lab{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.copyblock p{font-size:13.5px;line-height:1.5;margin-top:2px}
+.copyblock + .copyblock{margin-top:11px}
+.sg{margin-top:15px;padding:13px;border-radius:9px;
+  background:color-mix(in srgb,var(--accent) 6%,var(--ground));
+  border:1px solid color-mix(in srgb,var(--accent) 22%,var(--line))}
+.sg h3{font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--accent);font-weight:600}
+.sg .ask{font-size:12.5px;color:var(--muted);margin-top:5px;line-height:1.45}
+.sg .ask b{color:var(--ink);font-weight:600}
+.sg.tight{margin-top:11px;padding:11px}
+.sg.tight input,.sg.tight textarea{margin-top:7px}
+.sg.tight textarea{min-height:52px}
+.sg-item .url{font-size:12.5px;color:var(--accent);word-break:break-all;
+  text-decoration:underline;text-underline-offset:2px;display:block;margin-top:4px}
+.lpmap{margin-top:10px;display:flex;flex-direction:column;gap:9px}
+.lpmap .set{border-left:2px solid var(--line);padding-left:11px}
+.lpmap .set .n{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--faint);font-weight:600}
+.lpmap .set a{display:block;font-size:12.5px;color:var(--accent);word-break:break-all;
+  text-decoration:underline;text-underline-offset:2px;margin-top:2px}
+.sg-lab{display:block;font-size:11px;color:var(--muted);margin-top:10px;margin-bottom:3px;font-weight:500}
+.sg input,.sg textarea{width:100%;font:inherit;font-size:13px;color:var(--ink);background:var(--raise);
+  border:1px solid var(--line);border-radius:6px;padding:7px 9px;resize:vertical}
+.sg textarea{min-height:68px}
+.sg .keys{font-size:11px;color:var(--faint);margin-top:7px}
+.fld{margin-top:9px}
+.fld .rmf{background:none;border:1px solid transparent;color:var(--faint);
+  font-size:15px;line-height:1;padding:2px 7px;border-radius:5px}
+.fld .rmf:hover{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 35%,transparent)}
+.fldbar{display:flex;justify-content:space-between;align-items:center;gap:8px;
+  margin-bottom:4px;flex-wrap:wrap}
+.fldacts{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.fnum{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.fdef{font-size:11px;color:var(--faint)}
+.tg{border:1px solid var(--line);background:var(--surface);color:var(--muted);
+  border-radius:999px;padding:3px 11px;font-size:11px;font-weight:600;line-height:1;white-space:nowrap}
+.tg:hover{border-color:var(--accent);color:var(--accent)}
+.tg[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.addf{margin-top:7px;background:none;border:1px dashed color-mix(in srgb,var(--accent) 38%,var(--line));
+  border-radius:7px;padding:5px 11px;font-size:11.5px;font-weight:600;color:var(--accent);
+  display:inline-flex;align-items:center;gap:5px;line-height:1}
+.addf[hidden]{display:none}
+.addf:hover{background:color-mix(in srgb,var(--accent) 9%,transparent)}
+.addf svg{width:12px;height:12px;flex:0 0 auto}
+.btn.sm{padding:6px 13px;font-size:12.5px;margin-top:9px}
+.sg-list{margin-top:13px;display:flex;flex-direction:column;gap:12px}
+.sg-item{border-left:2px solid var(--accent);padding-left:11px}
+.sg-item .who{font-size:11px;color:var(--faint)}
+.sg-item .who b{color:var(--ink);font-weight:600}
+.sg-item .f{margin-top:5px}
+.sg-item .f .lab{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.sg-item .f p{font-size:13px;line-height:1.45;margin-top:1px;white-space:pre-wrap;overflow-wrap:anywhere}
+.lp{font-size:12.5px;color:var(--accent);word-break:break-all;text-decoration:none;
+  text-decoration:underline;text-underline-offset:2px}
+.railtoggle{display:none}
+@media (max-width:980px){
+  .railtoggle{display:block;width:100%;text-align:left;background:none;border:0;
+    padding:12px 17px;font-size:12.5px;font-weight:600;color:var(--muted);
+    border-top:1px solid var(--line-soft)}
+  .rail[data-collapsed="true"] .sec{display:none}
+}
+
+/* ---------- assets ---------- */
+.stack{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));
+  gap:18px;align-items:start;min-width:0}
+.ccopy{grid-column:1/-1;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.ccopy[hidden],.ccname[hidden]{display:none}
+.ccopy .lab{font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.ccopy .ask{margin:0 0 4px;color:var(--muted, inherit);font-size:13px}
+.ccopy label{font-size:12px;font-weight:600;margin-top:4px}
+.ccopy input,.ccopy textarea{width:100%;box-sizing:border-box;background:var(--ground);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-size:14px}
+.ccopy .row{display:flex;align-items:center;gap:10px;margin-top:6px}
+.ccst{font-size:12.5px;color:var(--faint)}
+.testing{grid-column:1/-1;background:var(--surface);border:1px solid var(--line);
+  border-left:3px solid var(--accent);border-radius:var(--r);padding:13px 16px}
+.testing .lab{font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;
+  color:var(--faint);font-weight:600}
+.testing p{font-family:var(--prose);font-size:15.5px;line-height:1.5;margin-top:5px;
+  max-width:66ch}
+.note-strip{grid-column:1/-1;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);
+  padding:12px 15px;font-size:13px;color:var(--muted);display:flex;gap:10px;align-items:flex-start}
+.note-strip b{color:var(--ink);font-weight:600}
+.asset{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);
+  box-shadow:var(--shadow);overflow:hidden}
+.asset-hd{padding:14px 16px 12px;display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.asset-hd h3{font-size:15.5px}
+.asset-hd .spec{font-size:12px;color:var(--faint);margin-top:3px;font-variant-numeric:tabular-nums}
+.tnote{padding:10px 16px 4px} .tnote textarea{width:100%;box-sizing:border-box;font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-height:52px}
+.tnote .row{display:flex;gap:10px;align-items:center;margin-top:6px}
+.prev{margin:10px 0 0;border:1px solid var(--line);border-left:3px solid var(--faint);border-radius:6px;padding:10px 12px;background:var(--surface)}
+.prev h4{margin:0 0 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.prev ul{margin:0;padding-left:18px} .prev li{margin:3px 0;font-family:var(--prose);font-size:14px}
+.prev .pw{font-family:inherit;font-size:12px;color:var(--muted);margin-right:6px} .prev .note-att{max-width:120px;margin:4px 6px 0 0}
+.asset-hd .osc{font-family:var(--prose);font-size:14px;color:var(--muted);margin-top:6px}
+.count{font-size:12px;color:var(--muted);white-space:nowrap;
+  border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-variant-numeric:tabular-nums}
+/* approve / request changes */
+.verdict{display:flex;gap:7px;align-items:center;padding:11px 16px;
+  border-bottom:1px solid var(--line-soft);flex-wrap:wrap}
+.vbtn{border:1px solid var(--line);background:var(--surface);color:var(--muted);
+  border-radius:8px;padding:7px 14px;font-size:13px;font-weight:600;white-space:nowrap;
+  display:inline-flex;align-items:center;gap:7px;line-height:1}
+.vbtn svg{width:14px;height:14px;flex:0 0 auto}
+.vbtn.ok:hover,.vbtn.ok[aria-pressed="true"]{background:var(--ok);border-color:var(--ok);color:var(--surface)}
+.vbtn.no:hover,.vbtn.no[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.vwho{font-size:11.5px;color:var(--faint);margin-left:auto;text-align:right}
+.vwho b{color:var(--ink);font-weight:600}
+.asset[data-v="approved"]{border-color:color-mix(in srgb,var(--ok) 45%,var(--line))}
+.asset[data-v="changes"]{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.stamp{font-size:11.5px;font-weight:600;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.stamp[data-s="approved"]{background:color-mix(in srgb,var(--ok) 17%,transparent);color:var(--ok)}
+.stamp[data-s="changes"]{background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--accent)}
+/* creator-only, hidden on a client link */
+body[data-view="client"] [data-internal]{display:none !important}
+body[data-view="client"] .rail{display:none}
+body[data-view="client"] [data-internal]{display:none !important}
+[data-client]{display:none}
+body[data-view="client"] [data-client]{display:inline}
+body[data-view="client"] .shell{grid-template-columns:minmax(0,1fr)}
+.lpline{font-size:12px;color:var(--muted);padding:0 16px 12px;border-bottom:1px solid var(--line-soft);margin-top:-2px}
+.lpline a{color:var(--accent);text-decoration:underline;text-underline-offset:2px;word-break:break-all}
+
+.canvas{background:var(--ground);border-block:1px solid var(--line-soft);
+  display:flex;justify-content:center}
+.frame{position:relative;display:inline-block;max-width:100%;line-height:0}
+.frame img{display:block;max-width:100%;height:auto}
+.frame[data-kind="image"] img{cursor:crosshair}
+.frame video{display:block;max-width:100%;height:auto;background:#000}
+.expand{border:1px solid var(--line);background:var(--surface);color:var(--muted);
+  border-radius:7px;padding:5px 11px;font-size:12px;font-weight:500;white-space:nowrap}
+.expand:hover{border-color:var(--accent);color:var(--accent)}
+/* platform chrome sitting over the creative, deliberately not part of it */
+.zoom{position:absolute;top:10px;right:10px;z-index:4;
+  display:flex;align-items:center;gap:6px;line-height:1;white-space:nowrap;
+  padding:6px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.4);
+  background:rgba(18,22,18,.34);color:#fff;font-size:11.5px;font-weight:600;
+  -webkit-backdrop-filter:blur(10px) saturate(150%);backdrop-filter:blur(10px) saturate(150%);
+  box-shadow:0 1px 4px rgba(0,0,0,.4);opacity:.85;
+  transition:opacity .12s ease,transform .12s ease}
+.frame:hover .zoom{opacity:1}
+.zoom:hover{transform:translateY(-1px);opacity:1}
+.zoom svg{width:13px;height:13px;display:block;flex:0 0 auto}
+.modal-body .zoom{display:none}
+@media (prefers-reduced-motion:reduce){.zoom{transition:none}}
+.hdrow{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+/* ---------- expanded view ---------- */
+.modal{position:fixed;inset:0;z-index:60;background:rgba(10,14,11,.62);
+  display:flex;align-items:center;justify-content:center;padding:16px}
+.modal[hidden]{display:none}
+.pintip[hidden]{display:none}
+.modal-in{background:var(--surface);border:1px solid var(--line);border-radius:12px;
+  box-shadow:0 20px 60px rgba(0,0,0,.4);max-width:1100px;width:100%;
+  max-height:calc(100dvh - 32px);display:flex;flex-direction:column;overflow:hidden}
+.modal-hd{display:flex;align-items:center;gap:12px;padding:13px 16px;border-bottom:1px solid var(--line)}
+.modal-hd h3{font-size:15px}
+.modal-hd .spec{font-size:12px;color:var(--faint)}
+.modal-body{overflow:auto;padding:16px;display:grid;
+  grid-template-columns:minmax(0,1.55fr) minmax(250px,.9fr);gap:18px;align-items:start}
+@media (max-width:820px){.modal-body{grid-template-columns:minmax(0,1fr)}}
+.modal-body .frame img,.modal-body .frame video{max-height:calc(100dvh - 210px)}
+.modal-media{display:flex;justify-content:center;background:var(--ground);
+  border:1px solid var(--line-soft);border-radius:9px;padding:10px}
+.pin{position:absolute;transform:translate(-50%,-50%);width:23px;height:23px;border-radius:50%;
+  background:var(--accent);color:var(--accent-ink);border:2px solid rgba(255,255,255,.9);
+  font-size:11.5px;font-weight:700;display:grid;place-items:center;padding:0;
+  box-shadow:0 1px 6px rgba(0,0,0,.45);font-variant-numeric:tabular-nums}
+.pin:hover,.pin:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 45%,transparent)}
+.pintip{position:absolute;z-index:6;max-width:min(280px,72vw);pointer-events:none;
+  background:var(--raise);color:var(--ink);border:1px solid var(--line);border-radius:9px;
+  padding:9px 11px;box-shadow:0 2px 6px rgba(0,0,0,.14),0 10px 28px rgba(0,0,0,.18);
+  opacity:0;transition:opacity .11s ease}
+.pintip[data-on="1"]{opacity:1}
+@media (prefers-reduced-motion:reduce){.pintip{transition:none}}
+.pintip .who{font-size:11.5px;color:var(--faint);display:block}
+.pintip .who b{color:var(--ink);font-weight:600}
+.pintip .txt{font-size:13.5px;line-height:1.45;margin-top:3px;white-space:pre-wrap;overflow-wrap:anywhere}
+.note.flash{background:color-mix(in srgb,var(--accent) 9%,transparent);
+  border-radius:7px;padding-inline:8px;margin-inline:-8px}
+.hint{padding:9px 16px;font-size:12px;color:var(--faint);border-bottom:1px solid var(--line-soft)}
+
+/* ---------- live ad preview ---------- */
+.adprev{padding:15px 16px 18px;background:var(--ground);border-bottom:1px solid var(--line-soft)}
+.adprev-hd{display:flex;align-items:center;gap:10px;margin-bottom:11px;flex-wrap:wrap}
+.adprev-hd .lab{font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.vchips{display:flex;gap:5px;flex-wrap:wrap;margin-left:auto}
+.vchips[hidden]{display:none}
+.stamp[hidden]{display:none}
+.vchip{border:1px solid var(--line);background:var(--surface);border-radius:999px;
+  padding:3px 11px;font-size:11.5px;color:var(--muted);white-space:nowrap}
+.vchip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--ground)}
+.post{max-width:300px;margin:0 auto;background:var(--surface);border:1px solid var(--line);
+  border-radius:11px;overflow:hidden;box-shadow:var(--shadow)}
+.modal .post{max-width:392px}
+.post-top{display:flex;gap:10px;align-items:center;padding:11px 12px 9px}
+.av{width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--ground);
+  display:grid;place-items:center;font-size:12px;font-weight:700;flex:0 0 auto}
+.post-who b{display:block;font-size:13px;font-weight:600;line-height:1.2}
+.post-who span{font-size:11.5px;color:var(--faint)}
+.post-primary{padding:0 12px 10px;font-size:13.5px;line-height:1.46;
+  white-space:pre-wrap;overflow-wrap:anywhere}
+.post-media{background:#0b0b0b;display:flex;justify-content:center}
+.post-media img,.post-media video{display:block;max-width:100%;height:auto;max-height:430px}
+.post-bar{display:flex;align-items:center;gap:11px;padding:10px 12px;background:var(--line-soft)}
+.post-bar .d{font-size:10.5px;color:var(--faint);text-transform:uppercase;letter-spacing:.06em}
+.post-bar .h{font-size:13.5px;font-weight:600;line-height:1.25;margin-top:1px;overflow-wrap:anywhere}
+.post-cta{margin-left:auto;flex:0 0 auto;background:var(--surface);border:1px solid var(--line);
+  border-radius:7px;padding:6px 12px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.vbar{display:flex;align-items:center;gap:11px;padding:11px 16px;
+  border-bottom:1px solid var(--line-soft);flex-wrap:wrap}
+.vnow{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.vnow b{color:var(--ink);font-weight:600}
+.pending{padding:34px 16px;text-align:center;color:var(--muted);font-size:13.5px;
+  background:var(--ground);border-block:1px solid var(--line-soft)}
+.pending b{display:block;color:var(--ink);font-size:14px;font-weight:600;margin-bottom:5px}
+
+/* ---------- notes ---------- */
+.notes{padding:4px 16px 16px}
+.note{display:flex;gap:11px;padding:11px 0;border-bottom:1px solid var(--line-soft)}
+.note:last-of-type{border-bottom:0}
+.note-n{flex:0 0 auto;width:22px;height:22px;border-radius:50%;background:var(--accent);
+  color:var(--accent-ink);font-size:11.5px;font-weight:700;display:grid;place-items:center;
+  font-variant-numeric:tabular-nums;margin-top:1px}
+.note-b{min-width:0;flex:1 1 auto}
+.note-meta{font-size:11.5px;color:var(--faint);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.note-act{margin-left:auto;flex:0 0 auto}
+.icon-btn{background:none;border:0;padding:3px;border-radius:5px;color:var(--faint);line-height:0}
+.icon-btn:hover{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.icon-btn svg{width:14px;height:14px;display:block}
+.confirm{display:flex;gap:8px;align-items:center;font-size:11.5px;color:var(--muted)}
+.confirm button{background:none;border:0;padding:0;font-size:11.5px;font-weight:600;
+  text-decoration:underline;text-underline-offset:2px;color:var(--muted)}
+.confirm .yes{color:var(--accent)}
+.note-meta b{color:var(--ink);font-weight:600}
+.note-meta .ts{color:var(--accent);font-weight:600;font-variant-numeric:tabular-nums;
+  background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:2px}
+.note-t{font-size:14px;margin-top:2px;white-space:pre-wrap;overflow-wrap:anywhere}
+.note-att{display:block;margin-top:7px;max-width:220px;width:100%;height:auto;border-radius:7px;
+  border:1px solid var(--line)}
+.note-link{display:inline-block;margin-top:6px;font-size:12.5px;color:var(--accent);
+  text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+.att{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.attbtn{border:1px dashed var(--line);border-radius:7px;padding:7px 13px;font-size:12.5px;
+  font-weight:500;color:var(--muted);cursor:pointer;white-space:nowrap}
+.attbtn:hover{border-color:var(--accent);color:var(--accent)}
+.prevs{display:flex;flex-wrap:wrap;gap:8px}
+.atts{display:flex;flex-wrap:wrap;gap:6px}.atts .note-att{max-width:150px;width:auto;max-height:150px}
+.att input[type=text]{flex:1 1 180px;min-width:0}
+.prev{display:flex;gap:9px;align-items:center;margin-top:2px}
+.prev img{max-width:84px;height:auto;border-radius:6px;border:1px solid var(--line)}
+.prev .drop{background:none;border:0;padding:0;font-size:12px;color:var(--muted);
+  text-decoration:underline;text-underline-offset:2px}
+.empty{font-size:13px;color:var(--faint);padding:11px 0}
+
+/* ---------- composer ---------- */
+.composer{border-top:1px solid var(--line-soft);padding:13px 16px;background:var(--raise);
+  display:flex;flex-direction:column;gap:9px}
+.composer[hidden]{display:none}
+.composer .where{font-size:11.5px;color:var(--muted)}
+.composer .where b{color:var(--accent);font-weight:600}
+.composer textarea,.composer input[type=text]{width:100%;font:inherit;font-size:14px;color:var(--ink);
+  background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:9px 11px;resize:vertical}
+.composer textarea{min-height:64px}
+.row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.btn{border:1px solid var(--ink);background:var(--ink);color:var(--ground);
+  border-radius:7px;padding:8px 16px;font-size:13.5px;font-weight:600}
+.btn.ghost{background:none;color:var(--muted);border-color:var(--line)}
+.btn[disabled]{opacity:.45;cursor:default}
+.status{font-size:12px;color:var(--faint);margin-left:auto}
+/* Oct 6: David's review feedback. Name prompt is a popup, every reviewer's verdict shows, notes can be edited,
+   a card for general ideas, and a "done reviewing" marker so nobody has to ask who has finished. */
+.modal{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:16px;
+  background:rgba(0,0,0,.45)}
+.modal[hidden]{display:none}
+.modal-box{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px;width:min(380px,100%);
+  box-shadow:0 12px 40px rgba(0,0,0,.25)}
+.modal-box h2{margin:0 0 6px;font-size:16px;color:var(--ink)}
+.modal-box p{margin:0 0 12px;font-size:13px;color:var(--muted);line-height:1.45}
+.modal-box input{width:100%;box-sizing:border-box;font:inherit;font-size:14px;padding:9px 11px;border:1px solid var(--line);
+  border-radius:7px;background:var(--raise);color:var(--ink);margin-bottom:12px}
+.vlist{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center}
+.vchip{font-size:12px;padding:2px 9px;border-radius:999px;background:var(--line-soft);color:var(--muted);white-space:nowrap}
+.vchip[data-s="approved"]{background:rgba(58,143,69,.16);color:#3a8f45}
+.vchip[data-s="changes"]{background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--accent)}
+.vchip.client{outline:1px dashed currentColor;outline-offset:-1px}
+.donebar{font-size:12.5px;color:var(--muted);margin:0 0 12px;padding:9px 13px;border:1px solid var(--line-soft);
+  border-radius:var(--r);background:var(--surface)}
+.donebar b{color:var(--ink);font-weight:600}
+.donebar[hidden]{display:none}
+.note-edit textarea{width:100%;box-sizing:border-box;min-height:60px;font:inherit;font-size:13px;color:var(--ink);
+  background:var(--raise);border:1px solid var(--line);border-radius:7px;padding:8px 10px;margin:4px 0 6px}
+.general .gnote textarea{width:100%;box-sizing:border-box;min-height:70px;font:inherit;font-size:13.5px;color:var(--ink);
+  background:var(--raise);border:1px solid var(--line);border-radius:7px;padding:9px 11px;margin:8px 0}
+.general .ghint{font-size:12.5px;color:var(--muted);margin-top:4px;max-width:46ch;line-height:1.45}
+/* Oct 7: proper padding on the general comments block (Hannes) */
+.general .notes{padding:0 16px 4px}
+.general .gnote{padding:12px 16px 16px;border-top:1px solid var(--line-soft)}
+.general .gnote textarea{margin:0 0 12px;resize:vertical}
+.general .gnote .row{justify-content:space-between}
+.general .gnote .status{font-size:12px;color:var(--faint)}
+.frame iframe.dvid{display:block;width:100%;border:0;background:#000}
+.frame .archived{padding:48px 16px;text-align:center;color:#6b6b6b;font-size:13px;background:#f3f3f3}
+.vtime{width:64px;font:inherit;padding:2px 6px;border:1px solid #ccc;border-radius:6px}
+.frame.rbox{display:block;margin:0 auto;width:min(100%, calc(430px * var(--r, 1)));aspect-ratio:var(--r, auto);background:#0b0b0b}
+.frame.rbox:not([style]){width:auto;aspect-ratio:auto}
+.frame.rbox img,.frame.rbox iframe,.frame.rbox video{width:100%;height:100%;max-height:none;object-fit:contain}
+/* Nov 13 (Hannes, PLT0211): Drive's /preview player crops and offsets portrait video in a narrow frame. Render it at full size and scale it down. */
+.frame.rbox[style]{overflow:hidden}
+.frame.rbox iframe.dvid{position:absolute;left:0;top:0;max-width:none;max-height:none;transform-origin:0 0}
+.frame.rbox iframe.dvid:fullscreen{transform:none!important;width:100%!important;height:100%!important}
+/* Nov 13 (Hannes, CTF0295): carousel ads show as ONE feed post, cards side by side, swipe or arrows, next card peeking */
+.post.carousel .car-track{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 12px 10px;scrollbar-width:thin}
+.post.carousel .car-card{flex:0 0 82%;scroll-snap-align:start;border-radius:6px;overflow:hidden}
+.post.carousel .car-card .frame.rbox{display:block;width:100%;margin:0}
+.post.carousel .car-track{padding:0 0 0 12px;scrollbar-width:none}
+.post.carousel .car-track::-webkit-scrollbar{display:none}
+.post.carousel .car-n{position:absolute;left:8px;top:8px;z-index:3;background:rgba(0,0,0,.6);color:#fff;font:600 11px/1 system-ui,sans-serif;padding:4px 7px;border-radius:20px;line-height:1}
+.post.carousel .car-wrap{position:relative}
+.post.carousel .car-arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:5;border:0;background:rgba(0,0,0,.55);color:#fff;border-radius:50%;width:30px;height:30px;cursor:pointer;font-size:18px;line-height:1;display:grid;place-items:center}
+.post.carousel .car-arrow.prev{left:6px}.post.carousel .car-arrow.next{right:6px}
+.car-note{font-size:13px;color:var(--faint);padding:6px 2px}
+.car-lab{font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--faint);font-weight:600;padding:12px 16px 0}
+section.asset[hidden]{display:none!important}
+.modal-body .frame.rbox{width:min(100%, calc((100dvh - 210px) * var(--r, 1)))}
+.modal-body .frame.rbox img,.modal-body .frame.rbox video{max-height:none}
+.frame[data-kind="video"] .zoom{opacity:1}
+.noaccess{aspect-ratio:var(--r,4/5);width:100%;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;text-align:center;padding:24px;background:#f3f1ec;color:#333;font:14px/1.45 system-ui,sans-serif}.noaccess b{font-size:15px}.noaccess a{color:#1a5fd0;font-weight:600}
+
+/* LITE page (Dec 4 2026, ODDS0002 on iPhone): a Drive player loads only on tap, and only one stays loaded */
+.frame{position:relative}
+.dvid-tap{position:absolute;inset:0;z-index:4;border:0;margin:0;padding:0;width:100%;height:100%;cursor:pointer;background:#000 center/contain no-repeat;display:grid;place-items:center}
+.dvid-tap span{background:rgba(0,0,0,.72);color:#fff;font:600 15px/1 system-ui,sans-serif;padding:12px 18px;border-radius:24px}
+.dvid-tap[hidden]{display:none}
+</style>
+
+<div class="bar">
+  <div class="bar-in">
+    <div class="mark"></div>
+    <div class="rounds" id="rounds" data-internal></div>
+    <span class="roundstate" id="roundState">No verdict yet</span>
+    <div class="bar-sp"></div>
+    <div class="vsw" id="vsw" title="Demo only. In production the link decides which view someone gets.">
+      <button type="button" data-view="creator">Creator</button>
+      <button type="button" data-view="client">Client</button>
+    </div>
+    <div class="who" id="who"></div>
+  </div>
+</div>
+
+<div class="shell">
+  <aside class="rail" id="rail">
+    <div class="rail-hd">
+      <div class="eyebrow" id="rBrand"></div>
+      <h1 id="rTitle"></h1>
+      <div class="chips" data-internal id="rChips"></div>
+    </div>
+
+    <div class="sec" data-internal>
+      <h2>Hypothesis</h2>
+      <p class="prose" id="rHypothesis"></p>
+    </div>
+
+    <div class="sec" data-internal>
+      <h2>How we measure it</h2>
+      <p class="plain" id="rMeasure"></p>
+    </div>
+
+    <div class="sec" data-internal>
+      <h2>Big idea</h2>
+      <p class="prose" id="rBigIdea"></p>
+    </div>
+
+    <div class="sec">
+      <h2>Meta ad copy</h2>
+      <div class="copyblock">
+        <div class="lab">Headline</div>
+        <p id="rHeadline"></p>
+      </div>
+      <div class="copyblock">
+        <div class="lab">Primary text</div>
+        <p id="rPrimary"></p>
+      </div>
+
+      <div class="sg">
+        <h3>Your version</h3>
+        <p class="ask">Write the line you would run instead and <b>the preview under each ad updates as you type</b>. Leave a field blank to keep ours.</p>
+        <span class="sg-lab">Headline</span>
+        <div id="hFields"></div>
+        <button class="addf" type="button" data-internal data-add="h">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add another headline</button>
+        <span class="sg-lab">Primary text</span>
+        <div id="pFields"></div>
+        <button class="addf" type="button" data-internal data-add="p">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add another primary text</button>
+        <div class="row"><button class="btn sm" type="button" id="sgSave">Suggest copy</button></div>
+        <p class="keys">Enter to save, Shift + Enter for a new line.</p>
+        <div class="sg-list" id="sgList"></div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2>Landing page</h2>
+      <p class="plain">Where each ad set sends people when they click. Every ad set carries its own link, even when they all point to the same place today.</p>
+      <div class="lpmap" id="lpMap"></div>
+
+      <div class="sg tight">
+        <h3>Should any of them point somewhere else?</h3>
+        <p class="ask">Paste the link you would send it to. Add as many as you need, and say which ad set you mean.</p>
+        <div id="lpFields"></div>
+        <button class="addf" type="button" data-internal id="lpAdd">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add another link</button>
+        <textarea id="lpNote" placeholder="Which ad set, and why"></textarea>
+        <div class="row"><button class="btn sm" type="button" id="lpSave">Leave note</button></div>
+        <p class="keys">Enter to save, Shift + Enter for a new line.</p>
+        <div class="sg-list" id="lpList"></div>
+      </div>
+
+      <dl class="kv">
+        <div id="rLaunchRow"><dt>Launch</dt><dd id="rLaunch"></dd></div>
+        <div><dt>Round</dt><dd id="kvRound">1</dd></div>
+        <div><dt>Notes</dt><dd id="kvNotes">0</dd></div>
+      </dl>
+    </div>
+
+    <button class="railtoggle" id="railToggle" type="button">Hide brief</button>
+  </aside>
+
+  <main class="stack" id="stack">
+    <div class="testing">
+      <span class="lab">What we are testing</span>
+      <p></p>
+    </div>
+    <!-- Sep 30: client copy edits, switched on per brief with data.clientCopy (CTF: Dave writes his own copy) -->
+    <div class="ccopy" id="clientCopy" hidden>
+      <span class="lab">Want different ad copy?</span>
+      <p class="ask">Change the headline or the text above the ad. Every preview below updates as you type. Send it when it reads right.</p>
+      <label for="ccH">Headline</label>
+      <input type="text" id="ccH" autocomplete="off">
+      <label for="ccP">Text above the ad</label>
+      <textarea id="ccP" rows="3"></textarea>
+      <div class="ccname" id="ccNameRow" hidden><label for="ccName">Your name</label><input type="text" id="ccName" autocomplete="name"></div>
+      <div class="row"><button class="btn sm" type="button" id="ccSave">Send my copy</button><span class="ccst" id="ccStatus"></span></div>
+    </div>
+    <div class="note-strip">
+      <span>&#9432;</span>
+      <span data-internal><b>Click anywhere on a creative to leave a note.</b> No account needed, you type your name once. Under each one you can see how the ad runs in a feed, and if you write your own copy in the brief panel the preview updates as you type.</span><span data-client><b>Click anywhere on an ad to leave a note.</b> No account needed, you type your name once. Each one is shown the way it runs in a feed. Approve it, or send it back and say what needs to change.</span>
+    </div>
+  </main>
+</div>
+
+<script>
+let ASSETS = [];
+/* Nov 11 2026 (Hannes, HARD RULE): media is never stored in Supabase. Every ad shows straight from its Google Drive file:
+   images through Drive's thumbnail, videos through Drive's own player. Old copies in the retired store show as archived. */
+function driveify(a){
+  a = Object.assign({}, a);
+  if (a.drive){
+    if (a.kind === 'image') a.src = 'https://lh3.googleusercontent.com/d/' + encodeURIComponent(a.drive) + '=w2000';   /* the drive thumbnail link fails when a browser holds several Google accounts; lh3 works */
+    else { a.dsrc = 'https://drive.google.com/file/d/' + encodeURIComponent(a.drive) + '/preview'; a.src = ''; }
+  } else if (a.src && /yobtgnpwbqcnvedzrmlh\.supabase\.co/.test(a.src)){ a.src = ''; a.archived = true; }
+  return a;
+}
+/* Nov 11 2026: Drive files only show to a Google account with access, and lh3 uses the browser's FIRST account. Try the next two
+   signed-in accounts, then say plainly what is wrong instead of a broken image. */
+function crNoAccess(img){ const n = +(img.dataset.au || 0), id = img.dataset.drive; if (!id) return;
+  if (n < 2) { img.dataset.au = n + 1; img.src = 'https://lh3.googleusercontent.com/d/' + encodeURIComponent(id) + '=w2000?authuser=' + (n + 1); return; }
+  const b = document.createElement('div'); b.className = 'noaccess';
+  b.innerHTML = '<b>Can’t show this ad here</b><span>It lives in Google Drive and this browser isn’t signed in to a Google account that can see it.</span><a href="https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view" target="_blank" rel="noopener">Open it in Drive</a>';
+  img.replaceWith(b); }
+function crRatio(img){ const f = img.parentNode; if (f && !f.style.getPropertyValue('--r') && img.naturalHeight) f.style.setProperty('--r', (img.naturalWidth / img.naturalHeight).toFixed(4)); }   /* images with no ratio in the spec take their own shape */
+function ratioNum(spec){ const m = /(\d+)\s*[:x]\s*(\d+)/.exec(spec || ''); if (!m) return null; const w = +m[1], h = +m[2]; return (w > 0 && h > 0 && w < 50 && h < 50) ? w / h : null; }   /* 1:1, 4:5, 9:16 from the spec; pixel sizes (1080x1920) are skipped */
+function ratioOf(spec){ const m = /(\d+)\s*[:x]\s*(\d+)/.exec(spec || ''); return m ? m[1] + '/' + m[2] : '9/16'; }
+function mmssToSec(t){ const m = /^(\d+):(\d{1,2})$/.exec((t || '').trim()); return m ? (+m[1]) * 60 + (+m[2]) : (+(t || '').trim() || 0); }
+const ROUNDS = [{ n:1, label:'Round 1', live:true }];
+let BRAND = { name:'', initials:'', domain:'', cta:'Shop now' };
+let COPY = { headline:'', primary:'' };
+/* an ad's own Meta copy when its ad set has different copy, falling back to the brief's copy */
+function assetCopy(a){
+  const c = (a && a.copy) || {};
+  return { headline: c.headline || COPY.headline, primary: c.primary || COPY.primary };
+}
+
+/* ---- Supabase, used when the link carries a brief token ---- */
+const SB = {
+  url: 'https://owxhmgqpcpkyiybsxipl.supabase.co',   /* Nov 11 2026: new DL Media CRAFT project; the old one was locked for stored media */
+  key: 'sb_publishable_h21XYNmQH0cXuGRp3yc1jQ_DjslVfPG',
+  async rpc(fn, body){
+    const r = await fetch(this.url + '/rest/v1/rpc/' + fn, {
+      method:'POST',
+      headers:{ apikey:this.key, Authorization:'Bearer ' + this.key,
+                'Content-Type':'application/json' },
+      body: JSON.stringify(body)
+    });
+    const txt = await r.text();
+    if (!r.ok) throw new Error(txt || ('HTTP ' + r.status));
+    return txt ? JSON.parse(txt) : null;
+  }
+};
+const TOKEN = new URLSearchParams(location.search).get('b');
+/* the database column is `body`; the app has always called it `text` */
+const fromRow = r => ({
+  id:r.id, round:r.round, kind:r.kind, assetId:r.asset_id,
+  x:r.x, y:r.y, t:r.t, author:r.author, text:r.body || '',
+  img:r.img, link:r.link, urls:r.urls, headlines:r.headlines,
+  primaries:r.primaries, state:r.state, createdAt:r.created_at
+});
+
+let LIVE_ROUND = 1, SLUG = '', CLIENT_COPY = false, VL = {}, PREV = {}, TYPE_NOTES = false, round = 1, notes = [], db = null, viewer = '', draft = null, pick = 'ours', pendingDel = null, pendingVerdict = null;
+
+/* ---- which view: the link decides, the switch is for demoing ---- */
+let view = (location.hash || '').replace('#','').toLowerCase() === 'client' ? 'client' : 'creator';
+let viewLocked = false;   /* true on a real brief link: the token already decided */
+function applyView(){
+  document.body.dataset.view = view;
+  document.querySelectorAll('#vsw [data-view]').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest && ev.target.closest('#vsw [data-view]');
+  if (!b || viewLocked) return;
+  view = b.dataset.view;
+  try { history.replaceState(null,'', view === 'client' ? '#client' : ' '); } catch(e) {}
+  applyView();
+});
+window.addEventListener('hashchange', () => {
+  if (viewLocked) return;
+  view = (location.hash || '').replace('#','').toLowerCase() === 'client' ? 'client' : 'creator';
+  applyView();
+});
+const TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+  'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>';
+const PEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" ' +
+  'stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>';
+let editing = null;   /* id of the note being edited */
+function delUI(n){
+  if (!viewer || whoKey(n.author) !== whoKey(viewer)) return '';
+  return '<span class="note-act">' +
+    (n.kind !== 'verdict' && !n.headlines && !n.urls
+      ? '<button class="icon-btn" type="button" data-edit="' + n.id + '" title="Edit your note" aria-label="Edit your note">' + PEN + '</button>' : '') +
+    (pendingDel === n.id
+    ? '<span class="confirm">Delete? <button class="yes" type="button" data-delyes="' + n.id + '">Yes</button>' +
+      '<button type="button" data-delno="1">No</button></span>'
+    : '<button class="icon-btn" type="button" data-del="' + n.id + '" ' +
+      'title="Delete your note" aria-label="Delete your note">' + TRASH + '</button>') + '</span>';
+}
+
+/* ---- viewer name, per browser ---- */
+try { viewer = localStorage.getItem('rc.viewer') || ''; } catch(e) {}
+function setViewer(v){
+  viewer = v.trim();
+  try { localStorage.setItem('rc.viewer', viewer); } catch(e) {}
+  drawWho();
+}
+
+/* ---- storage: shared db when available, this browser otherwise ---- */
+const local = {
+  read(){ try { return JSON.parse(localStorage.getItem('rc.notes') || '[]'); } catch(e){ return []; } },
+  write(v){ try { localStorage.setItem('rc.notes', JSON.stringify(v)); } catch(e){} }
+};
+async function boot(){
+  applyView();
+
+  /* no link token, nothing to show: the page carries no brief of its own */
+  if (!TOKEN){
+    document.getElementById('stack').innerHTML =
+      '<div class="note-strip"><span>Open the review link you were sent.</span></div>';
+    return;
+  }
+
+  /* a real brief link: everything comes from Supabase */
+  if (TOKEN){
+    try {
+      const b = await SB.rpc('get_brief', { p_token: TOKEN });
+      if (!b){
+        document.getElementById('stack').innerHTML =
+          '<div class="note-strip"><span>This review link is not valid any more. ' +
+          'Ask whoever sent it for a new one.</span></div>';
+        return;
+      }
+      const d = b.data || {};
+      /* Nov 30: a Diva page (idea mockups for Dillon) shares CRAFT's tables; its own page shows it. Slack's
+         "finished reviewing" line links here, so forward it. Nothing changes for any other brief. */
+      if (d.kind === 'diva'){ location.replace('diva.html' + location.search + location.hash); return; }
+      if (d.assets && d.assets.length) ASSETS = d.assets.map(driveify);
+      if (d.brand) BRAND = d.brand;
+      if (d.copy)  COPY  = d.copy;
+      CLIENT_COPY = !!d.clientCopy; VL = d.verdictLabels || {}; PREV = { label: d.prevLabel, general: d.prevGeneral }; TYPE_NOTES = !!d.typeNotes;   /* Oct 30: a type-in note box under every static */   /* Oct 29: per page button words, e.g. Run it / Don't run */
+      round = b.round || 1; LIVE_ROUND = round;
+      SLUG = b.slug || '';
+      view = (b.view === 'client') ? 'client' : 'creator';
+      viewLocked = true;
+      const sw = document.getElementById('vsw');
+      if (sw) sw.remove();          /* the link is the view, there is nothing to switch */
+      /* nothing internal reaches a client page: the client token gets no strategy from
+         the server, and the file ships no brief of its own */
+      applyView();
+      const mark = document.querySelector('.mark');
+      if (mark) mark.innerHTML = '<b>' + esc(b.slug) + '</b><span>' + esc(b.title) + '</span>';
+      /* the browser tab carries the brief number, so a row of open reviews can be told apart */
+      document.title = (b.title && b.title.indexOf(b.slug) === 0) ? b.title : (b.slug + ' · ' + (b.title || 'Review'));
+      const set = (id, v) => { const e = document.getElementById(id); if (e && v) e.textContent = v; };
+      set('rBrand',  (d.brand && d.brand.name) || b.brand);
+      set('rTitle',  b.title);
+      set('rHypothesis', d.strategy && d.strategy.hypothesis);
+      set('rMeasure',    d.strategy && d.strategy.measure);
+      set('rBigIdea',    d.strategy && d.strategy.bigIdea);
+      set('rHeadline',   d.copy && d.copy.headline);
+      set('rPrimary',    d.copy && d.copy.primary);
+      /* several ad sets with their own Meta copy: list every set in the rail, named by its ads */
+      const sets = [];
+      (d.assets || []).forEach(a => {
+        const c = assetCopy(a), key = c.headline + '\u0000' + c.primary;
+        const s = sets.find(x => x.key === key);
+        if (s) s.ads.push(a.title); else sets.push({ key, c, ads: [a.title] });
+      });
+      if (sets.length > 1){
+        const hb = document.getElementById('rHeadline'), pb = document.getElementById('rPrimary');
+        const hc = hb && hb.closest('.copyblock'), pc = pb && pb.closest('.copyblock');
+        if (hc){
+          hc.innerHTML = sets.map(s =>
+            '<div class="lab">' + esc(s.ads.join(', ')) + '</div>' +
+            '<p><b>Headline:</b> ' + esc(s.c.headline) + '</p>' +
+            '<p><b>Primary text:</b> ' + esc(s.c.primary) + '</p>').join('');
+        }
+        if (pc) pc.remove();
+      }
+      set('rLaunch',     d.launch);
+      const tl = document.querySelector('.testing p');
+      if (tl && d.testing) tl.textContent = d.testing;
+      const lr = document.getElementById('rLaunchRow');
+      if (lr && !d.launch) lr.remove();
+      const ch = document.getElementById('rChips');
+      if (ch) ch.innerHTML = (d.chips || []).map(c => '<span class="chip">' + esc(c) + '</span>').join('');
+    } catch(e){
+      document.getElementById('stack').innerHTML =
+        '<div class="note-strip"><span>Could not load this review. ' + esc(e.message) + '</span></div>';
+      return;
+    }
+  }
+
+  setupClientCopy();
+  drawWho(); drawRounds(); drawFields({ h:[], p:[] }); drawLpFields([]); drawLpMap(); drawAssets();
+
+  if (TOKEN){
+    try {
+      notes = (await SB.rpc('get_notes', { p_token: TOKEN }) || []).map(fromRow);
+    } catch(e) { notes = []; }
+    redraw();
+    setStatus('Notes are shared with everyone on this link');
+    if (!viewer) askName();   /* Oct 6: ask for the name up front, in a popup */
+    return;
+  }
+
+  notes = local.read(); redraw();
+  try { db = await window.claude?.use?.('db'); } catch(e) { db = null; }
+  if (db){
+    try {
+      const snap = await db.collection('notes').orderBy('createdAt').get();
+      notes = (snap || []).map(r => r.data ? r.data : r);
+      redraw();
+      db.collection('notes').onSnapshot(rows => {
+        notes = (rows || []).map(r => r.data ? r.data : r);
+        redraw();
+      });
+    } catch(e) { db = null; }
+  }
+  setStatus(db ? 'Notes are shared with everyone on this link' : 'Notes are saved in this browser');
+}
+/* ---- approve / needs changes, one verdict per asset per round ---- */
+/* Sep 30 fix: the client's verdict and the team's verdict are separate records. They used to share one id,
+   so a client approval overwrote the reviewer's and was then hidden from the client view. Client verdicts
+   are "vc_" rows, team verdicts "v_" rows, and each view reads its own. */
+function isClientVerdict(n){ return String(n.id || '').startsWith('vc_'); }
+/* Oct 6 (David): every reviewer keeps their own verdict, so David approving no longer hides Dillon's call.
+   A verdict id ends with the reviewer's name. Older single-verdict rows still count for their author. */
+function whoKey(v){ return String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'someone'; }
+function verdictsOf(assetId, forClient = view === 'client'){
+  return notes.filter(n => n.kind === 'verdict' && n.assetId === assetId && n.round === round &&
+                           isClientVerdict(n) === forClient)
+              .sort((p,q) => (p.createdAt||'').localeCompare(q.createdAt||''));
+}
+function myVerdict(assetId){
+  return verdictsOf(assetId).find(n => whoKey(n.author) === whoKey(viewer)) || null;
+}
+/* the asset's overall state: any "needs changes" wins, otherwise approved once someone approved it */
+function verdictOf(assetId, forClient = view === 'client'){
+  const vs = verdictsOf(assetId, forClient);
+  if (!vs.length) return null;
+  return vs.find(v => v.state === 'changes') || vs[vs.length - 1];
+}
+async function setVerdict(assetId, state){
+  const asset = ASSETS.find(a => a.id === assetId);
+  const had = myVerdict(assetId);
+  /* sending something back without saying why helps nobody */
+  if (state === 'changes' && !(had && had.state === 'changes')){
+    const mine = notes.filter(n => n.assetId === assetId && n.round === round && n.kind !== 'verdict');
+    if (!mine.length && asset){
+      pendingVerdict = { assetId, state };
+      openDraft(asset, asset.kind === 'video' ? { t:0 } : { x:50, y:50 }, 'changes');
+      return;
+    }
+  }
+  if (!viewer){ draft = { verdict:{ assetId, state } }; askName(); return; }
+  const cur = myVerdict(assetId);
+  const id = cur ? cur.id : (view === 'client' ? 'vc_' : 'v_') + (SLUG ? SLUG + '_' : '') + assetId + '_r' + round + '_' + whoKey(viewer);
+  const rec = (cur && cur.state === state)
+    ? null                                   /* pressing the same one again clears it */
+    : { id, kind:'verdict', assetId, round, state, author: viewer,
+        createdAt: new Date().toISOString(), x:null, y:null, t:null, text:'' };
+  notes = notes.filter(n => n.id !== id);
+  if (rec) notes.push(rec);
+  redraw();
+  if (TOKEN){
+    try {
+      rec ? await SB.rpc('put_note', { p_token: TOKEN, p: rec })
+          : await SB.rpc('del_note', { p_token: TOKEN, p_id: id });
+    } catch(e) { setStatus('That verdict did not save. ' + e.message); }
+    return;
+  }
+  if (db){
+    try { rec ? await db.doc('notes/' + id).set(rec) : await db.doc('notes/' + id).delete(); return; }
+    catch(e) {}
+  }
+  local.write(notes);
+}
+document.addEventListener('click', ev => {
+  const ok = ev.target.closest && ev.target.closest('[data-ok]');
+  if (ok) return carVerdict(ok.dataset.ok, 'approved');
+  const no = ev.target.closest && ev.target.closest('[data-no]');
+  if (no) return carVerdict(no.dataset.no, 'changes');
+});
+function drawVerdicts(){
+  let approved = 0, changes = 0;
+  ASSETS.forEach(a => {
+    const v = verdictOf(a.id), mineV = myVerdict(a.id);
+    const card = document.getElementById('c-' + a.id);
+    const sec = card && card.closest('.asset');
+    if (sec){ v ? sec.dataset.v = v.state : delete sec.dataset.v; }
+    const okB = document.querySelector('[data-ok="' + a.id + '"]');
+    const noB = document.querySelector('[data-no="' + a.id + '"]');
+    if (okB) okB.setAttribute('aria-pressed', String(!!mineV && mineV.state === 'approved'));
+    if (noB) noB.setAttribute('aria-pressed', String(!!mineV && mineV.state === 'changes'));
+    const st = document.getElementById('s-' + a.id);
+    if (st){
+      st.hidden = !v;
+      if (v){ st.dataset.s = v.state; st.textContent = v.state === 'approved' ? (VL.okDone || 'Approved') : (VL.noDone || 'Needs changes'); }
+    }
+    const w = document.getElementById('w-' + a.id);
+    /* everyone's call, by name. The team also sees the client's, marked with a dashed outline. */
+    const chip = (x, cl) => '<span class="vchip' + (cl ? ' client' : '') + '" data-s="' + x.state + '" title="' +
+      (x.state === 'approved' ? 'Approved' : 'Sent back') + ' by ' + esc(x.author) + (cl ? ' (client)' : '') + '">' +
+      (x.state === 'approved' ? '&#10003; ' : '&#10007; ') + esc(x.author) + (cl ? ' (client)' : '') + '</span>';
+    const team = verdictsOf(a.id), cls = view === 'client' ? [] : verdictsOf(a.id, true);
+    if (w) w.innerHTML = (team.length || cls.length)
+      ? '<span class="vlist">' + team.map(x => chip(x, false)).join('') + cls.map(x => chip(x, true)).join('') + '</span>' : '';
+    if (v && v.state === 'approved') approved++;
+    if (v && v.state === 'changes') changes++;
+  });
+  const rs = $('#roundState');
+  if (rs){
+    if (changes){ rs.dataset.s = 'changes'; rs.textContent = changes + (changes === 1 ? ' needs changes' : ' need changes'); }
+    else if (approved === ASSETS.length){ rs.dataset.s = 'done'; rs.textContent = 'Round ' + round + ' approved'; }
+    else { delete rs.dataset.s; rs.textContent = approved + ' of ' + ASSETS.length + ' approved'; }
+  }
+}
+
+function noteBody(n){
+  if (editing === n.id){
+    return '<div class="note-edit"><textarea data-edtext="' + n.id + '">' + esc(n.text || '') + '</textarea>' +
+      '<div class="row"><button class="btn" type="button" data-edsave="' + n.id + '">Save</button>' +
+      '<button class="btn ghost" type="button" data-edcancel="1">Cancel</button></div></div>';
+  }
+  return n.text ? '<div class="note-t">' + esc(n.text) + '</div>' : '';
+}
+async function saveEdit(id){
+  const ta = document.querySelector('[data-edtext="' + id + '"]');
+  const n = notes.find(x => x.id === id);
+  if (!ta || !n) return;
+  const t = ta.value.trim();
+  editing = null;
+  if (t === (n.text || '')) return redraw();
+  n.text = t; redraw();
+  if (TOKEN){
+    try { await SB.rpc('put_note', { p_token: TOKEN, p: n }); }
+    catch(e) { setStatus('That edit did not save. ' + e.message); }
+    return;
+  }
+  if (db){ try { await db.doc('notes/' + n.id).set(n); return; } catch(e){} }
+  local.write(notes);
+}
+document.addEventListener('click', ev => {
+  const e = ev.target.closest && ev.target.closest('[data-edit],[data-edsave],[data-edcancel]');
+  if (!e) return;
+  ev.preventDefault(); ev.stopPropagation();
+  if (e.dataset.edsave) return saveEdit(e.dataset.edsave);
+  if (e.dataset.edcancel){ editing = null; return redraw(); }
+  editing = e.dataset.edit; redraw();
+  const ta = document.querySelector('[data-edtext="' + editing + '"]');
+  if (ta){ ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+});
+document.addEventListener('keydown', ev => {
+  const ta = ev.target.closest && ev.target.closest('[data-edtext]');
+  if (!ta) return;
+  if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing){ ev.preventDefault(); saveEdit(ta.dataset.edtext); }
+  if (ev.key === 'Escape'){ editing = null; redraw(); }
+});
+
+/* ---- "I'm done reviewing": one marker per person per round, so the team knows who has finished ---- */
+function isClientMark(n){ return String(n.id || '').startsWith('dc_'); }
+function doneMarks(forClient = view === 'client'){
+  return notes.filter(n => n.kind === 'done' && n.round === round && isClientMark(n) === forClient);
+}
+function myDone(){ return doneMarks().find(n => whoKey(n.author) === whoKey(viewer)) || null; }
+async function markDone(){
+  if (!viewer){ draft = { done:true }; askName(); return; }
+  const cur = myDone();
+  if (cur){ await removeNote(cur.id); drawWho(); return; }   /* pressing it again takes it back */
+  await persist({ id: (view === 'client' ? 'dc_' : 'd_') + (SLUG ? SLUG + '_' : '') + 'r' + round + '_' + whoKey(viewer),
+                  kind:'done', assetId:'general', round, x:null, y:null, t:null, author: viewer, text:'',
+                  createdAt: new Date().toISOString() });
+  drawWho();
+  setStatus("Thanks, the team can see you've finished.");
+}
+function drawDone(){
+  const bar = $('#doneBar');
+  if (!bar) return;
+  const team = doneMarks(), cl = view === 'client' ? [] : doneMarks(true);
+  const fmt = n => { const d = new Date(n.createdAt); return isNaN(d) ? '' : ' (' + d.toLocaleDateString(undefined, { month:'short', day:'numeric' }) + ')'; };
+  const list = team.map(n => '<b>' + esc(n.author) + '</b>' + fmt(n)).concat(cl.map(n => '<b>' + esc(n.author) + '</b> (client)' + fmt(n)));
+  bar.hidden = !list.length;
+  bar.innerHTML = list.length ? 'Finished reviewing round ' + round + ': ' + list.join(', ') : '';
+}
+
+async function removeNote(id){
+  notes = notes.filter(n => n.id !== id);
+  pendingDel = null;
+  if (pick === id) pick = 'ours';
+  redraw();
+  if (TOKEN){
+    try { await SB.rpc('del_note', { p_token: TOKEN, p_id: id }); }
+    catch(e) { setStatus('That did not delete. ' + e.message); }
+    return;
+  }
+  if (db){ try { await db.doc('notes/' + id).delete(); return; } catch(e){} }
+  local.write(notes);
+}
+document.addEventListener('click', ev => {
+  const t = ev.target.closest && ev.target.closest('[data-del],[data-delyes],[data-delno]');
+  if (!t) return;
+  ev.preventDefault(); ev.stopPropagation();
+  if (t.dataset.delyes) return removeNote(t.dataset.delyes);
+  if (t.dataset.delno){ pendingDel = null; return redraw(); }
+  pendingDel = t.dataset.del; redraw();
+});
+function setupClientCopy(){
+  const box = document.getElementById('clientCopy');
+  if (!box || view !== 'client' || !CLIENT_COPY) return;
+  box.hidden = false;
+  $('#ccH').value = COPY.headline || ''; $('#ccP').value = COPY.primary || '';
+  $('#ccNameRow').hidden = !!viewer;
+  ['ccH','ccP'].forEach(id => document.getElementById(id).addEventListener('input', () => { $('#ccStatus').textContent = ''; syncPreview(); }));
+  $('#ccSave').onclick = () => {
+    const h = $('#ccH').value.trim(), p = $('#ccP').value.trim();
+    if (h === (COPY.headline || '') && p === (COPY.primary || '')){ $('#ccStatus').textContent = 'Change something first.'; return; }
+    if (!viewer){
+      const n = $('#ccName').value.trim();
+      if (!n){ $('#ccStatus').textContent = 'Add your name so the team knows it is yours.'; $('#ccName').focus(); return; }
+      setViewer(n); $('#ccNameRow').hidden = true;
+    }
+    persist({ id: 'c' + Date.now() + Math.random().toString(36).slice(2,7), assetId: 'copy', round,
+              x:null, y:null, t:null, headlines: [h || COPY.headline], primaries: [p || COPY.primary], text: '',
+              author: viewer, createdAt: new Date().toISOString() });
+    $('#ccStatus').textContent = 'Sent. Thanks, the team has it.';
+  };
+}
+async function persist(note){
+  notes = notes.concat([note]); redraw();
+  if (TOKEN){
+    try { await SB.rpc('put_note', { p_token: TOKEN, p: note }); }
+    catch(e) { setStatus('That note did not save. ' + e.message); }
+    return;
+  }
+  if (db){ try { await db.doc('notes/' + note.id).set(note); return; } catch(e){} }
+  local.write(notes);
+}
+
+/* ---- render ---- */
+const $ = s => document.querySelector(s);
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function setStatus(t){ const el = $('#statusLine'); if (el) el.textContent = t; }
+function mmss(t){ const m = Math.floor(t/60), s = Math.floor(t%60); return m + ':' + String(s).padStart(2,'0'); }
+/* shrink a picked image in the browser so it travels with the note */
+/* Oct 22 2026 (Hannes): several images per note. One image stays a plain data URL; several are stored as a JSON list. */
+const MAXIMG = 10;
+/* Oct 30 2026 (Hannes): a V2 page shows what the reviewer asked for last round under each ad (data.prevLabel), so he can
+   check it was done and leave new notes on the new design. a.prev / data.prevGeneral = [{who, text, t, img}] */
+function prevHtml(list){
+  if (!list || !list.length) return '';
+  return '<div class="prev"><h4>' + esc(PREV.label || 'Notes from the last round') + '</h4><ul>' + list.map(n =>
+    '<li><span class="pw">' + esc(n.who) + (n.t != null ? ' at ' + mmss(n.t) : '') + '</span>' + esc(n.text) +
+    imgList(n.img).map(u => '<br><img class="note-att" src="' + u + '" alt="">').join('') + '</li>').join('') + '</ul></div>';
+}
+function imgList(v){ if (!v) return []; if (v.charAt(0) === '[') { try { return JSON.parse(v); } catch(e) { return []; } } return [v]; }
+function imgPack(a){ return !a.length ? null : a.length === 1 ? a[0] : JSON.stringify(a); }
+function imgHtml(n){ const l = imgList(n.img); const h = l.map(u => '<img class="note-att" src="' + u + '" alt="Reference attached by ' + esc(n.author) + '">').join('');
+  return l.length > 1 ? '<div class="atts">' + h + '</div>' : h; }
+function wireAttach(input, prev, list){
+  const draw = () => {
+    prev.innerHTML = list.length ? '<div class="prevs">' + list.map((u,i) => '<div class="prev"><img src="' + u + '" alt="Attached reference ' + (i+1) + '">' +
+      '<button class="drop" type="button" data-i="' + i + '">Remove</button></div>').join('') + '</div>' : '';
+    prev.querySelectorAll('.drop').forEach(b => b.onclick = () => { list.splice(+b.dataset.i, 1); draw(); });
+  };
+  input.addEventListener('change', async ev => {
+    const fs = [...(ev.target.files || [])].slice(0, MAXIMG - list.length);
+    if (!fs.length) return;
+    prev.insertAdjacentHTML('beforeend', '<span class="status">Preparing ' + fs.length + (fs.length === 1 ? ' image' : ' images') + '…</span>');
+    let bad = 0;
+    for (const f of fs) { try { list.push(await shrink(f, 720, .65)); } catch(e) { bad++; } }
+    ev.target.value = '';
+    draw();
+    if (bad) prev.insertAdjacentHTML('beforeend', '<span class="status">' + bad + ' could not be read. Paste a link instead.</span>');
+  });
+  return draw;
+}
+function shrink(file, max, q){
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onerror = rej;
+    r.onload = () => {
+      const im = new Image();
+      im.onerror = rej;
+      im.onload = () => {
+        try {
+          const s = Math.min(1, max / Math.max(im.width, im.height));
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(im.width * s));
+          c.height = Math.max(1, Math.round(im.height * s));
+          const cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height);
+          cx.drawImage(im, 0, 0, c.width, c.height);
+          res(c.toDataURL('image/jpeg', q));
+        } catch(e) { rej(e); }
+      };
+      im.src = r.result;
+    };
+    r.readAsDataURL(file);
+  });
+}
+
+function drawWho(){
+  $('#who').innerHTML = viewer
+    ? 'Reviewing as <b>' + esc(viewer) + '</b> <button class="linkbtn" id="chWho" type="button">change</button>' +
+      ' &middot; <span class="donewrap"><button class="donebtn' + (myDone() ? ' is-done' : '') + '" id="doneBtn" type="button">' + (myDone() ? 'Done &#10003;' : 'I&rsquo;m done reviewing') + '</button>' +
+      '<span class="donetip" id="doneTip" role="status" hidden>When you&rsquo;re done, press this so we know you&rsquo;ve finished.<button type="button" id="doneTipX" aria-label="Close">&times;</button></span></span>'
+    : '<button class="linkbtn" id="chWho" type="button">Add your name</button>';
+  const b = $('#chWho');
+  if (b) b.onclick = () => askName();
+  const d = $('#doneBtn');
+  if (d) d.onclick = () => { hideDoneTip(); markDone(); };
+  const x = $('#doneTipX');
+  if (x) x.onclick = ev => { ev.stopPropagation(); hideDoneTip(); };
+  if (tipShown && !myDone() && !tipClosed) showDoneTip();
+  logOpen();
+}
+/* Oct 8: a small nudge 30 seconds in, once per visit, so reviewers know to press done */
+let tipShown = false, tipClosed = false;
+function showDoneTip(){ const t = $('#doneTip'); if (t && !myDone()) { t.hidden = false; tipShown = true; } }
+function hideDoneTip(){ const t = $('#doneTip'); if (t) t.hidden = true; tipClosed = true; }
+setTimeout(() => { if (!tipClosed && !myDone()) { tipShown = true; showDoneTip(); } }, 30000);
+/* Oct 8: tell the team who opened the link, once per visit (the database dedupes repeat opens) */
+let openLogged = false;
+/* ?quiet=1 marks this browser as Hannes's agent: it never logs an open (sticks in localStorage) */
+let QUIET = false;
+try { if (new URLSearchParams(location.search).get('quiet')) localStorage.setItem('rc.quiet', '1'); QUIET = localStorage.getItem('rc.quiet') === '1'; } catch(e) {}
+function logOpen(){
+  if (openLogged || QUIET || !viewer || !TOKEN) return;
+  openLogged = true;
+  try { SB.rpc('log_open', { p_token: TOKEN, p_author: viewer }); } catch(e) {}
+}
+function askName(){
+  const box = $('#nameModal');
+  if (!box) return;
+  box.hidden = false;
+  const inp = box.querySelector('input');
+  inp.value = viewer || '';
+  try { inp.focus({ preventScroll:true }); } catch(e) { inp.focus(); }
+}
+function drawRounds(){
+  /* Nov 12: the list follows the brief's stored round (it used to say Round 1 live on every page) */
+  const top = Math.max(1, LIVE_ROUND || 1), RL = Array.from({length: top}, (_, i) => ({ n: i + 1, label: 'Round ' + (i + 1), live: i + 1 === top }));
+  $('#rounds').innerHTML = RL.map(r =>
+    '<button class="rnd" type="button" aria-pressed="' + (r.n === round) + '" data-r="' + r.n + '">' +
+    esc(r.label) + (r.live ? ' &middot; live' : '') + '</button>'
+  ).join('') + '<button class="rnd" type="button" disabled>Round ' + (top + 1) + ' on next upload</button>';
+  $('#rounds').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { round = +b.dataset.r; drawRounds(); redraw(); });
+}
+function drawAssets(){
+  const stack = $('#stack');
+  ASSETS.forEach(a => {
+    const el = document.createElement('section');
+    el.className = 'asset';
+    el.innerHTML =
+      '<div class="asset-hd">' +
+        '<div><h3>' + esc(a.title) + '</h3>' +
+        '<div class="spec" data-internal>' + a.spec + '</div>' +
+        '<div class="osc" data-internal>' + esc(a.osc) + '</div></div>' +
+        '<div class="hdrow"><span class="stamp" id="s-' + a.id + '" hidden></span>' +
+        '<span class="count" id="c-' + a.id + '">0 notes</span></div>' +
+      '</div>' +
+      '<div class="verdict">' +
+        '<button class="vbtn ok" type="button" data-ok="' + a.id + '" aria-pressed="false">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" ' +
+          'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          '<path d="M20 6L9 17l-5-5"/></svg>' + esc(VL.ok || 'Approve') + '</button>' +
+        '<button class="vbtn no" type="button" data-no="' + a.id + '" aria-pressed="false">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" ' +
+          'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          '<path d="M18 6L6 18M6 6l12 12"/></svg>' + esc(VL.no || 'Needs changes') + '</button>' +
+        '<span class="vwho" id="w-' + a.id + '"></span>' +
+      '</div>' +
+      '<div class="lpline">Sends to <a href="' + esc(a.lp) + '" target="_blank" rel="noopener">' + esc(a.lp.replace(/^https?:\/\/(www\.)?/, '')) + '</a></div>' +
+      '<div class="adprev" id="p-' + a.id + '"></div>' +
+      prevHtml(a.prev) +
+      (TYPE_NOTES && a.kind === 'image'
+        ? '<div class="tnote"><textarea id="tn-' + a.id + '" placeholder="Type a note on this ad, or click the creative to pin one to a spot"></textarea>' +
+          '<div class="row"><button class="btn" type="button" data-tn="' + a.id + '">Leave note</button><span class="status">Enter to save, Shift + Enter for a new line</span></div></div>' : '') +
+      (a.kind === 'video' && a.src
+        ? '<div class="vbar"><button class="btn" type="button" id="vt-' + a.id + '">Note this moment</button>' +
+          '<span class="vnow">at <b id="vn-' + a.id + '">0:00</b></span>' +
+          '<button class="btn" type="button" data-fs="' + a.id + '">Full screen</button></div>'
+        : a.kind === 'video' && a.drive
+        ? '<div class="vbar"><button class="btn" type="button" id="vt-' + a.id + '">Note this moment</button>' +
+          '<span class="vnow">at <input class="vtime" id="vx-' + a.id + '" placeholder="0:12" inputmode="numeric" aria-label="Time in the video"></span>' +
+          '<button class="btn" type="button" data-fs="' + a.id + '">Full screen</button></div>' : '') +
+      '<div class="lower" id="l-' + a.id + '">' +
+        '<div class="notes" id="n-' + a.id + '"></div>' +
+        '<div class="composer" id="k-' + a.id + '" hidden></div>' +
+      '</div>';
+    stack.appendChild(el);
+    const tn = el.querySelector('#tn-' + CSS.escape(a.id));
+    if (tn){   /* Oct 30 (Hannes): typing a note must be as easy as on the comments card, no pin needed */
+      const save = async () => {
+        const t = tn.value.trim(); if (!t) return;
+        if (!viewer){ askName(); return; }   /* the text stays in the box until they've named themselves */
+        tn.value = '';
+        await persist({ id: 'n' + Date.now() + Math.random().toString(36).slice(2,7), assetId: a.id, round,
+                        x:null, y:null, t:null, author: viewer, text: t, img: null, link: null, createdAt: new Date().toISOString() });
+      };
+      el.querySelector('[data-tn]').onclick = save;
+      tn.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing){ ev.preventDefault(); save(); } });
+    }
+  });
+
+  /* Oct 6: general ideas and comments that are not about one spot on one ad */
+  const gen = document.createElement('section');
+  gen.className = 'asset general'; gen.id = 'general';
+  gen.innerHTML = '<div class="asset-hd"><div><h3>Other ideas and comments</h3>' +
+    '<div class="ghint">Anything that isn&rsquo;t about one spot on one ad: a new idea, a variation to add, a general thought.</div></div>' +
+    '<div class="hdrow"><span class="count" id="c-general">0 notes</span></div></div>' +
+    prevHtml(PREV.general) +
+    '<div class="lower"><div class="notes" id="n-general"></div>' +
+    '<div class="gnote"><textarea id="gText" placeholder="Add an idea or comment"></textarea>' +
+    '<div class="att"><label class="attbtn" for="gFile">Attach images</label><input type="file" id="gFile" accept="image/*" multiple hidden></div>' +
+    '<div id="gPrev"></div>' +
+    '<div class="row"><button class="btn" type="button" id="gSave">Add comment</button>' +
+    '<span class="status">Enter to save, Shift + Enter for a new line</span></div></div></div>';
+  $('#stack').appendChild(gen);
+  const gImgs = [];
+  const gDraw = wireAttach($('#gFile'), $('#gPrev'), gImgs);
+  const gSave = async () => {
+    const t = $('#gText').value.trim();
+    if (!t && !gImgs.length) return;
+    if (!viewer){ draft = { general:true }; askName(); return; }
+    $('#gText').value = '';
+    const img = imgPack(gImgs.splice(0)); gDraw();
+    await persist({ id: 'g' + Date.now() + Math.random().toString(36).slice(2,7), assetId: 'general', round,
+                    x:null, y:null, t:null, author: viewer, text: t, img, createdAt: new Date().toISOString() });
+  };
+  $('#gSave').onclick = gSave;
+  $('#gText').addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing){ ev.preventDefault(); gSave(); } });
+
+  /* who has finished, shown above the ads */
+  const done = document.createElement('div');
+  done.className = 'donebar'; done.id = 'doneBar'; done.hidden = true;
+  $('#stack').insertBefore(done, $('#stack').firstChild);
+
+  const st = document.createElement('div');
+  st.className = 'row'; st.innerHTML = '<span class="status" id="statusLine"></span>';
+  $('#stack').appendChild(st);
+
+  /* the name prompt is a popup now, so it can't get lost at the bottom of the page */
+  const box = document.createElement('div');
+  box.className = 'modal'; box.id = 'nameModal'; box.hidden = true;
+  box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'nmH');
+  box.innerHTML = '<div class="modal-box"><h2 id="nmH">Who&rsquo;s reviewing?</h2>' +
+    '<p>Add your name once so everyone can see whose notes and approvals are whose.</p>' +
+    '<input type="text" id="nameInput" placeholder="Your name" autocomplete="name">' +
+    '<div class="row"><button class="btn" type="button" id="nameSave">Save</button>' +
+    '<button class="btn ghost" type="button" id="nameSkip">Not now</button></div></div>';
+  document.body.appendChild(box);
+  $('#nameSkip').onclick = () => { box.hidden = true; draft = null; pendingVerdict = null; };
+  box.addEventListener('keydown', ev => { if (ev.key === 'Escape'){ box.hidden = true; } });
+  const saveName = () => {
+    const v = $('#nameInput').value.trim();
+    if (!v) return;
+    setViewer(v); box.hidden = true; redraw();
+    if (draft && draft.general){ draft = null; gSave(); return; }
+    if (draft && draft.done){ draft = null; markDone(); return; }
+    if (draft && draft.copy){ draft = null; saveSuggestion(); return; }
+    if (draft && draft.lp){ draft = null; saveLp(); return; }
+    if (draft && draft.verdict){ const v = draft.verdict; draft = null; setVerdict(v.assetId, v.state); return; }
+    if (draft) openDraft(draft.asset, draft.at);
+  };
+  $('#nameSave').onclick = saveName;
+  $('#nameInput').addEventListener('keydown', ev => {
+    if (ev.key === 'Enter'){ ev.preventDefault(); saveName(); }
+  });
+}
+
+function openDraft(asset, at, why){
+  draft = { asset, at, why };
+  ASSETS.forEach(a => { const k = document.getElementById('k-' + a.id); if (k){ k.hidden = true; k.innerHTML = ''; } });
+  const k = document.getElementById('k-' + asset.id);
+  k.hidden = false;
+
+  /* ask for the name right here rather than sending them down the page */
+  if (!viewer){ k.hidden = true; askName(); return; }   /* the popup reopens this note once they've named themselves */
+
+  k.innerHTML =
+    (why === 'changes'
+      ? '<div class="where">Sending <b>' + esc(asset.title) + '</b> back. What needs to change?</div>'
+      : '') +
+    '<div class="where">Note on <b>' + esc(asset.title) + '</b>' +
+      (at.t != null ? ' at <b>' + mmss(at.t) + '</b>' : ' at <b>' + Math.round(at.x) + '%, ' + Math.round(at.y) + '%</b>') +
+      ' &middot; round ' + round + '</div>' +
+    '<textarea id="dText" placeholder="What needs to change, and why"></textarea>' +
+    '<div class="att"><label class="attbtn" for="dFile">Attach images</label>' +
+    '<input type="file" id="dFile" accept="image/*" multiple hidden>' +
+    '<input type="text" id="dLink" placeholder="or paste a link to the asset you want"></div>' +
+    '<div id="dPrev"></div>' +
+    '<div class="row"><button class="btn" type="button" id="dSave">Leave note</button>' +
+    '<button class="btn ghost" type="button" id="dCancel">Cancel</button>' +
+    '<span class="status">Enter to save, Shift + Enter for a new line</span></div>';
+  const ta = k.querySelector('#dText');
+  try { ta.focus({ preventScroll:true }); } catch(e) { ta.focus(); }
+  k.scrollIntoView({ block:'nearest' });
+  const attached = [];
+  wireAttach(k.querySelector('#dFile'), k.querySelector('#dPrev'), attached);
+  const close = () => { k.hidden = true; draft = null; pendingVerdict = null; };
+  const save = async () => {
+    const t = ta.value.trim();
+    const link = k.querySelector('#dLink').value.trim();
+    if (!t && !link && !attached.length) return;
+    k.querySelector('#dSave').disabled = true;
+    await persist({
+      id: 'n' + Date.now() + Math.random().toString(36).slice(2,7),
+      assetId: asset.id, round, x: at.x ?? null, y: at.y ?? null, t: at.t ?? null,
+      author: viewer, text: t, img: imgPack(attached), link: link || null,
+      createdAt: new Date().toISOString()
+    });
+    const pv = (pendingVerdict && pendingVerdict.assetId === asset.id) ? pendingVerdict : null;
+    close();                       /* close() clears pendingVerdict, so read it first */
+    if (pv) setVerdict(pv.assetId, pv.state);
+  };
+  ta.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing){ ev.preventDefault(); save(); }
+    if (ev.key === 'Escape'){ ev.preventDefault(); close(); }
+  });
+  k.querySelector('#dCancel').onclick = close;
+  k.querySelector('#dSave').onclick = save;
+}
+
+/* Nov 13 (Hannes, CTF0295): a carousel is ONE card. Its verdict covers every card, so the other cards follow card 1. */
+async function carVerdict(id, state){
+  await setVerdict(id, state);
+  const a = ASSETS.find(x => x.id === id), car = a && carGroup(a);
+  if (!car || car[0].id !== id) return;
+  const L = (myVerdict(id) || {}).state || null;
+  for (const m of car.slice(1)){
+    const cur = (myVerdict(m.id) || {}).state || null;
+    if (cur === L) continue;
+    if (L === 'approved') await setVerdict(m.id, 'approved');
+    else if (cur) await setVerdict(m.id, cur);   /* clears it: same state again toggles off */
+  }
+}
+function carMerge(){
+  const seen = new Set();
+  ASSETS.forEach(a => {
+    const car = carGroup(a); if (!car || seen.has(car[0].id)) return; seen.add(car[0].id);
+    const lp = document.getElementById('p-' + car[0].id), lead = lp && lp.closest('section');
+    if (!lead || lead.dataset.car) return; lead.dataset.car = '1';
+    const h3 = lead.querySelector('.asset-hd h3');
+    if (h3) h3.textContent = car[0].title.replace(/\s*-?\s*carousel card 1 of \d+.*$/i, '') + ' - carousel, ' + car.length + ' cards';
+    const osc = lead.querySelector('.asset-hd .osc');
+    if (osc) osc.textContent = car.map((m, i) => 'Card ' + (i + 1) + ': ' + (m.osc || '')).join('  ·  ');
+    const l1 = document.getElementById('l-' + car[0].id);
+    if (l1){ const t = document.createElement('div'); t.className = 'car-lab'; t.textContent = 'Card 1 notes'; l1.prepend(t); }
+    car.slice(1).forEach((m, i) => {
+      const mp = document.getElementById('p-' + m.id), sec = mp && mp.closest('section');
+      const low = document.getElementById('l-' + m.id);
+      if (low){ const t = document.createElement('div'); t.className = 'car-lab'; t.textContent = 'Card ' + (i + 2) + ' notes'; low.prepend(t); lead.appendChild(low); }
+      if (sec) sec.hidden = true;
+    });
+  });
+}
+function redraw(){
+  drawPreviews();   /* the frames must exist before pins go on them; it only builds once */
+  carMerge();
+  let total = 0;
+  ASSETS.forEach(a => {
+    const mine = notes.filter(n => n.assetId === a.id && n.round === round && n.kind !== 'verdict')
+                      .sort((p,q) => (p.createdAt||'').localeCompare(q.createdAt||''));
+    total += mine.length;
+    document.querySelectorAll('.frame[data-asset="' + a.id + '"]').forEach(cv => {
+      cv.querySelectorAll('.pin,.pintip').forEach(p => p.remove());
+      if (a.kind !== 'image') return;
+      const tip = document.createElement('div');
+      tip.className = 'pintip'; tip.hidden = true;
+      cv.appendChild(tip);
+      mine.forEach((n,i) => {
+        if (n.x == null) return;
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'pin'; b.textContent = i + 1;
+        b.style.left = n.x + '%'; b.style.top = n.y + '%';
+        b.setAttribute('aria-label', 'Note ' + (i+1) + ' by ' + n.author + ': ' + n.text);
+        const show = () => {
+          tip.innerHTML = '<span class="who">Note ' + (i+1) + ' &middot; <b>' + esc(n.author) + '</b></span>' +
+                          '<div class="txt">' + esc(n.text) + '</div>';
+          tip.hidden = false;
+          const right = n.x > 55, low = n.y > 60;
+          tip.style.left = n.x + '%';
+          tip.style.top  = n.y + '%';
+          tip.style.transform = 'translate(' + (right ? 'calc(-100% - 16px)' : '16px') + ',' +
+                                              (low ? 'calc(-100% - 6px)' : '6px') + ')';
+          requestAnimationFrame(() => tip.setAttribute('data-on','1'));
+        };
+        const hide = () => { tip.removeAttribute('data-on'); tip.hidden = true; };
+        b.addEventListener('pointerenter', ev => { if (ev.pointerType === 'mouse') show(); });
+        b.addEventListener('pointerleave', ev => { if (ev.pointerType === 'mouse') hide(); });
+        b.addEventListener('focus', show);
+        b.addEventListener('blur', hide);
+        b.addEventListener('click', ev => {
+          ev.stopPropagation(); show();
+          const row = document.querySelector('#n-' + a.id + ' .note:nth-of-type(' + (i+1) + ')');
+          if (row){
+            row.scrollIntoView({ block:'center', behavior:'smooth' });
+            row.classList.add('flash');
+            setTimeout(() => row.classList.remove('flash'), 1400);
+          }
+        });
+        cv.appendChild(b);
+      });
+    });
+    const c = document.getElementById('c-' + a.id);
+    if (c) c.textContent = mine.length + (mine.length === 1 ? ' note' : ' notes');
+    const box = document.getElementById('n-' + a.id);
+    if (!box) return;
+    box.innerHTML = mine.length ? mine.map((n,i) =>
+      '<div class="note"><div class="note-n">' + (i+1) + '</div><div class="note-b">' +
+      '<div class="note-meta"><b>' + esc(n.author) + '</b> &middot; ' +
+      (n.t != null ? '<button class="ts" type="button" data-seek="' + n.t + '" data-a="' + a.id + '">' + mmss(n.t) + '</button>' : n.x == null ? 'on the whole ad' : 'pin ' + Math.round(n.x) + '%, ' + Math.round(n.y) + '%') +
+      delUI(n) + '</div>' + noteBody(n) +
+      imgHtml(n) +
+      (n.link ? '<a class="note-link" href="' + esc(n.link) + '" target="_blank" rel="noopener">' + esc(n.link) + '</a>' : '') +
+      '</div></div>'
+    ).join('') : '<div class="empty">No notes on this one yet.</div>';
+    box.querySelectorAll('[data-seek]').forEach(b => b.onclick = () => {
+      const v = document.querySelector('.frame[data-asset="' + b.dataset.a + '"] video');
+      if (v){ v.currentTime = +b.dataset.seek; v.pause(); v.scrollIntoView({block:'center',behavior:'smooth'}); }
+    });
+  });
+  drawGeneral();
+  drawDone();
+  drawWho();
+  drawSuggestions();
+  drawLp();
+  drawPreviews();
+  drawVerdicts();
+  $('#kvNotes').textContent = notes.filter(n => n.round === round && n.kind !== 'verdict' && n.kind !== 'done').length;
+  $('#kvRound').textContent = round;
+}
+
+function drawGeneral(){
+  const box = document.getElementById('n-general');
+  if (!box) return;
+  const g = notes.filter(n => n.assetId === 'general' && n.round === round && n.kind !== 'verdict' && n.kind !== 'done')
+                 .sort((p,q) => (p.createdAt||'').localeCompare(q.createdAt||''));
+  const c = document.getElementById('c-general');
+  if (c) c.textContent = g.length + (g.length === 1 ? ' note' : ' notes');
+  box.innerHTML = g.length ? g.map((n,i) =>
+    '<div class="note"><div class="note-n">' + (i+1) + '</div><div class="note-b">' +
+    '<div class="note-meta"><b>' + esc(n.author) + '</b>' + delUI(n) + '</div>' + noteBody(n) + imgHtml(n) +
+    (n.link ? '<a class="note-link" href="' + esc(n.link) + '" target="_blank" rel="noopener">' + esc(n.link) + '</a>' : '') +
+    '</div></div>').join('') : '<div class="empty">Nothing here yet.</div>';
+}
+
+/* ---- copy fields, up to 3 of each ---- */
+const MAXF = 3;
+let counts = { h:1, p:1 }, swap = null;   /* one line swapped into the preview at a time */
+function readF(k){ return [...document.querySelectorAll('.sgf[data-k="' + k + '"]')].map(e => e.value); }
+function drawFields(vals){
+  ['h','p'].forEach(k => {
+    const keep = vals ? vals[k] : readF(k);
+    const box = document.getElementById(k === 'h' ? 'hFields' : 'pFields');
+    if (!box) return;
+    let html = '';
+    for (let i = 0; i < counts[k]; i++){
+      const ph = k === 'h' ? (i ? 'Another headline' : 'Your headline')
+                           : (i ? 'Another primary text' : 'Your primary text');
+      const on = swap && swap.k === k && swap.i === i;
+      const what = k === 'h' ? 'headline' : 'primary text';
+      const Name = k === 'h' ? 'Headline' : 'Primary';
+      let bar = '';
+      if (counts[k] > 1){
+        bar = '<div class="fldbar"><span class="fnum">' + Name + ' ' + (i+1) + '</span>' +
+          '<span class="fldacts">' +
+          (i === 0
+            ? '<span class="fdef">shown by default</span>'
+            : '<button class="tg" type="button" data-tg="' + k + ':' + i + '" ' +
+              'aria-pressed="' + (on ? 'true' : 'false') + '" title="' +
+              (on ? 'You are previewing this one. Click to go back to ' + what + ' 1.'
+                  : 'Swap this ' + what + ' into the preview in place of number 1. One at a time, and nothing is saved until you press Suggest copy.') +
+              '">' + (on ? 'Back to ' + what + ' 1' : 'Preview this one') + '</button>' +
+              '<button class="rmf" type="button" data-rm="' + k + ':' + i + '" ' +
+              'title="Remove this one" aria-label="Remove ' + what + ' ' + (i+1) + '">&times;</button>') +
+          '</span></div>';
+      }
+      html += '<div class="fld">' + bar +
+        (k === 'h'
+          ? '<input type="text" class="sgf" data-k="h" placeholder="' + ph + '">'
+          : '<textarea class="sgf" data-k="p" placeholder="' + ph + '"></textarea>') +
+        '</div>';
+    }
+    box.innerHTML = html;
+    box.querySelectorAll('.sgf').forEach((e,i) => { if (keep && keep[i] != null) e.value = keep[i]; });
+    const add = document.querySelector('[data-add="' + k + '"]');
+    if (add) add.hidden = counts[k] >= MAXF;
+  });
+}
+function pairUp(H, P){
+  H = (H || []).map(s => (s||'').trim()).filter(Boolean);
+  P = (P || []).map(s => (s||'').trim()).filter(Boolean);
+  if (!H.length && !P.length) return [];
+  const k = Math.max(H.length, P.length);
+  const out = [];
+  for (let i = 0; i < k; i++)
+    out.push({ headline: H[i] || H[0] || COPY.headline, primary: P[i] || P[0] || COPY.primary });
+  return out;
+}
+/* your draft is always line 1 of each, unless a toggle swaps one in */
+function clientDraft(){
+  const box = document.getElementById('clientCopy');
+  if (!box || box.hidden) return null;
+  const h = $('#ccH').value.trim(), p = $('#ccP').value.trim();
+  if (h === (COPY.headline || '') && p === (COPY.primary || '')) return null;
+  return { headline: h || COPY.headline, primary: p || COPY.primary };
+}
+function draftCopy(){
+  const cd = clientDraft(); if (cd) return cd;
+  const H = readF('h').map(s => (s||'').trim()), P = readF('p').map(s => (s||'').trim());
+  if (!H.some(Boolean) && !P.some(Boolean)) return null;
+  const hi = (swap && swap.k === 'h') ? swap.i : 0;
+  const pi = (swap && swap.k === 'p') ? swap.i : 0;
+  return {
+    headline: H[hi] || H[0] || COPY.headline,
+    primary:  P[pi] || P[0] || COPY.primary
+  };
+}
+function variants(n){
+  return pairUp(n.headlines || (n.headline ? [n.headline] : []),
+                n.primaries || (n.primary ? [n.primary] : []));
+}
+const AZ = ['A','B','C'];
+
+/* ---- live ad preview ---- */
+function currentCopy(){
+  if (pick === 'ours') return { headline: COPY.headline, primary: COPY.primary };
+  const bits = String(pick).split(':'), key = bits[0], i = +bits[1] || 0;
+  if (key === 'draft') return draftCopy() || { headline: COPY.headline, primary: COPY.primary };
+  const v = variants(notes.find(x => x.id === key) || {});
+  return v[i] || v[0] || { headline: COPY.headline, primary: COPY.primary };
+}
+function carGroup(a){
+  const m = /^(.*)_C(\d+)$/.exec(a.id || '');
+  const key = a.carousel || (m && m[1]); if (!key) return null;
+  const members = ASSETS.filter(x => (x.carousel || ((/^(.*)_C(\d+)$/.exec(x.id || '') || [])[1])) === key)
+    .sort((p, q) => (+((/_C(\d+)$/.exec(p.id) || [])[1]) || 0) - (+((/_C(\d+)$/.exec(q.id) || [])[1]) || 0));
+  return members.length > 1 ? members : null;
+}
+function crFitDvid(){
+  document.querySelectorAll('.frame.rbox iframe.dvid').forEach(f => {
+    const b = f.parentElement, R = parseFloat(getComputedStyle(b).getPropertyValue('--r')) || 9 / 16;
+    const IW = R < 1 ? 405 : 720, IH = IW / R, w = b.clientWidth;
+    f.style.width = IW + 'px'; f.style.height = IH + 'px';
+    if (w) f.style.transform = 'scale(' + (w / IW) + ')';
+  });
+}
+window.addEventListener('resize', crFitDvid);
+function drawPreviews(){
+  ASSETS.forEach(a => {
+    const el = document.getElementById('p-' + a.id);
+    if (!el || el.dataset.built) return;
+    const R = ratioNum(a.spec) || (a.kind === 'video' ? 9 / 16 : null);   /* Nov 11 (Hannes): every card takes the ad's own shape */
+    const media = '<div class="frame rbox" data-asset="' + a.id + '" data-kind="' + a.kind + '"' + (R ? ' style="--r:' + R.toFixed(4) + '"' : '') + '>' +
+      (a.archived || (!a.src && !a.dsrc)
+        ? '<div class="archived">Media archived. The file is in the brief&#39;s Drive folder.</div>'
+        : a.kind === 'image'
+        ? '<img src="' + a.src + '" alt="' + esc(a.title) + ' in a feed post" referrerpolicy="no-referrer" onload="crRatio(this)"' + (a.drive ? ' data-drive="' + esc(a.drive) + '" onerror="crNoAccess(this)"' : '') + '>'
+        : a.dsrc ? '<iframe class="dvid" data-src="' + a.dsrc + '" allow="autoplay; fullscreen" allowfullscreen title="' + esc(a.title) + '"></iframe>' +
+            '<button type="button" class="dvid-tap" data-drive="' + esc(a.drive || '') + '" style="background-image:url(https://drive.google.com/thumbnail?id=' + encodeURIComponent(a.drive || '') + '&sz=w600)" aria-label="Load video: ' + esc(a.title) + '"><span>&#9654; Tap to load video</span></button>'
+        : '<video src="' + a.src + '" controls playsinline preload="metadata"></video>') +
+      '<button class="zoom" type="button" data-big="' + a.id + '" title="Open larger">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" ' +
+        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<path d="M9 3H3v6M15 3h6v6M9 21H3v-6M15 21h6v-6"/></svg>Expand</button>' +
+      '</div>';
+    const car = carGroup(a);
+    if (car && car[0].id !== a.id){
+      el.innerHTML = '<div class="car-note">Card ' + (car.indexOf(a) + 1) + ' of ' + car.length + ' in the carousel above. Swipe to it there and click it to leave a note.</div>';
+      el.dataset.built = '1'; return;
+    }
+    if (car){
+      const cardHtml = (m, i) => {
+        const Rm = ratioNum(m.spec) || 1;
+        return '<div class="car-card"><div class="frame rbox" data-asset="' + m.id + '" data-kind="image" style="--r:' + Rm.toFixed(4) + '">' +
+          '<span class="car-n">' + (i + 1) + '/' + car.length + '</span>' +
+          '<img src="' + m.src + '" alt="' + esc(m.title) + ', carousel card ' + (i + 1) + '" referrerpolicy="no-referrer" onload="crRatio(this)"' + (m.drive ? ' data-drive="' + esc(m.drive) + '" onerror="crNoAccess(this)"' : '') + '>' +
+          '<button class="zoom" type="button" data-big="' + a.id + '" title="Open larger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3H3v6M15 3h6v6M9 21H3v-6M15 21h6v-6"/></svg>Expand</button>' +
+          '</div></div>';
+      };
+      el.innerHTML =
+        '<div class="adprev-hd"><span class="lab">Carousel, ' + car.length + ' cards. Swipe, then click a card to leave a note</span><div class="vchips"></div></div>' +
+        '<div class="post carousel">' +
+          '<div class="post-top"><div class="av">' + esc(BRAND.initials) + '</div>' +
+            '<div class="post-who"><b>' + esc(BRAND.name) + '</b><span>Sponsored</span></div></div>' +
+          '<div class="post-primary"></div>' +
+          '<div class="car-wrap"><div class="car-track">' + car.map(cardHtml).join('') + '</div>' +
+          '<button type="button" class="car-arrow prev" data-car="-1" aria-label="Previous card">&#8249;</button><button type="button" class="car-arrow next" data-car="1" aria-label="Next card">&#8250;</button></div>' +
+          '<div class="post-bar"><div><div class="d">' + esc(BRAND.domain) + '</div><div class="h"></div></div><span class="post-cta">' + esc(BRAND.cta) + '</span></div>' +
+        '</div>';
+      el.dataset.built = '1'; return;
+    }
+    el.innerHTML =
+      '<div class="adprev-hd"><span class="lab">' +
+        (a.kind === 'image' ? 'Click the creative to leave a note' : 'Pause, then note that moment') +
+      '</span><div class="vchips"></div></div>' +
+      '<div class="post">' +
+        '<div class="post-top"><div class="av">' + esc(BRAND.initials) + '</div>' +
+          '<div class="post-who"><b>' + esc(BRAND.name) + '</b><span>Sponsored</span></div></div>' +
+        '<div class="post-primary"></div>' +
+        '<div class="post-media">' + media + '</div>' +
+        '<div class="post-bar"><div><div class="d">' + esc(BRAND.domain) + '</div>' +
+          '<div class="h"></div></div><span class="post-cta">' + esc(BRAND.cta) + '</span></div>' +
+      '</div>';
+    el.dataset.built = '1';
+    requestAnimationFrame(crFitDvid);   /* Nov 13: scale the Drive player once the card has its width */
+    if (a.kind === 'video' && !a.src && a.drive){   /* Drive's player can't tell us the time, so the reviewer types it */
+      const btn = document.getElementById('vt-' + a.id);
+      if (btn) btn.onclick = () => { const x = document.getElementById('vx-' + a.id); openDraft(a, { t: mmssToSec(x && x.value) }); };
+    }
+    if (a.kind === 'video' && a.src){
+      const v = el.querySelector('video');
+      const nowEl = document.getElementById('vn-' + a.id);
+      const tick = () => { if (nowEl) nowEl.textContent = mmss(v.currentTime || 0); };
+      v.addEventListener('timeupdate', tick);
+      v.addEventListener('seeked', tick);
+      const btn = document.getElementById('vt-' + a.id);
+      if (btn) btn.onclick = () => { v.pause(); openDraft(a, { t:+(v.currentTime || 0).toFixed(1) }); };
+    }
+  });
+  syncPreview();
+}
+
+/* ---- full screen for videos (Drive player or our own) ---- */
+document.addEventListener('click', ev => {
+  const b = ev.target.closest && ev.target.closest('[data-fs]'); if (!b) return;
+  const p = document.getElementById('p-' + b.dataset.fs), m = p && p.querySelector('.frame iframe, .frame video');
+  if (!m) return;
+  const go = m.requestFullscreen || m.webkitRequestFullscreen || m.webkitEnterFullscreen;
+  if (go) { try { const r = go.call(m); if (r && r.catch) r.catch(() => openBig(b.dataset.fs)); } catch (_) { openBig(b.dataset.fs); } } else openBig(b.dataset.fs);
+});
+
+/* ---- carousel arrows ---- */
+document.addEventListener('click', ev => {
+  const b = ev.target.closest && ev.target.closest('[data-car]'); if (!b) return;
+  const tr = b.closest('.post').querySelector('.car-track'); const c = tr && tr.querySelector('.car-card');
+  if (tr && c) tr.scrollBy({ left: (+b.dataset.car) * (c.getBoundingClientRect().width + 8), behavior: 'smooth' });
+});
+
+/* ---- pin by clicking the creative, in the card or expanded ---- */
+document.addEventListener('click', ev => {
+  const img = ev.target.closest && ev.target.closest('.frame[data-kind="image"] img');
+  if (!img) return;
+  const fr = img.closest('.frame');
+  const a = ASSETS.find(x => x.id === fr.dataset.asset);
+  if (!a) return;
+  const r = img.getBoundingClientRect();
+  openDraft(a, {
+    x:+(((ev.clientX - r.left)/r.width)*100).toFixed(2),
+    y:+(((ev.clientY - r.top)/r.height)*100).toFixed(2)
+  });
+});
+
+/* ---- expanded view: move the real post in, so pins and video come with it ---- */
+const modal = document.createElement('div');
+modal.className = 'modal'; modal.hidden = true;
+modal.innerHTML =
+  '<div class="modal-in"><div class="modal-hd">' +
+    '<div><h3 id="mTitle"></h3><div class="spec" id="mSpec"></div></div>' +
+    '<div class="hdrow"><button class="expand" type="button" id="mClose">Close</button></div>' +
+  '</div><div class="modal-body"><div id="mMedia"></div><div id="mSide"></div></div></div>';
+document.body.appendChild(modal);
+let bigId = null;
+function openBig(id){
+  if (bigId) closeBig();
+  const a = ASSETS.find(x => x.id === id); if (!a) return;
+  bigId = id;
+  $('#mTitle').textContent = a.title;
+  $('#mSpec').innerHTML = a.spec;
+  const p = document.getElementById('p-' + id), l = document.getElementById('l-' + id);
+  const h1 = document.createElement('div'); h1.id = 'ph-p'; p.after(h1);
+  const h2 = document.createElement('div'); h2.id = 'ph-l'; l.after(h2);
+  $('#mMedia').appendChild(p); $('#mSide').appendChild(l);
+  modal.hidden = false;
+  $('#mClose').focus();
+  requestAnimationFrame(crFitDvid);
+}
+function closeBig(){
+  if (!bigId) return;
+  const p = document.getElementById('p-' + bigId), l = document.getElementById('l-' + bigId);
+  document.getElementById('ph-p').replaceWith(p);
+  document.getElementById('ph-l').replaceWith(l);
+  modal.hidden = true; bigId = null;
+  requestAnimationFrame(crFitDvid);
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest && ev.target.closest('[data-big]');
+  if (b){ ev.preventDefault(); ev.stopPropagation(); openBig(b.dataset.big); return; }
+  if (ev.target.id === 'mClose' || ev.target === modal) closeBig();
+});
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && bigId && !draft) closeBig(); });
+function syncPreview(){
+  const dc = draftCopy();
+  const sugg = notes.filter(n => n.assetId === 'copy' && n.round === round)
+                    .sort((p,q) => (p.createdAt||'').localeCompare(q.createdAt||''));
+  const opts = [['ours','Ours']];
+  if (dc) opts.push(['draft:0','Your draft']);
+  sugg.forEach(s => variants(s).forEach((_,i) =>
+    opts.push([s.id + ':' + i, variants(s).length > 1 ? s.author + ' ' + AZ[i] : s.author])));
+  if (!opts.some(o => o[0] === pick)) pick = dc ? 'draft:0' : 'ours';
+  if (pick === 'ours' && dc) pick = 'draft:0';
+
+  const c = currentCopy();
+  const chips = opts.map(([v,l]) =>
+    '<button class="vchip" type="button" data-pick="' + v + '" aria-pressed="' +
+    (pick === v) + '">' + esc(l) + '</button>').join('');
+  document.querySelectorAll('.adprev').forEach(el => {
+    const ch = el.querySelector('.vchips');
+    if (ch){ ch.innerHTML = opts.length > 1 ? chips : ''; ch.hidden = opts.length < 2; }
+    /* each ad shows its own ad set's copy (asset.copy) unless a draft or suggestion is picked */
+    const a = ASSETS.find(x => 'p-' + x.id === el.id);
+    const own = (pick === 'ours' && a && a.copy) ? assetCopy(a) : c;
+    const p = el.querySelector('.post-primary'); if (p) p.textContent = own.primary;
+    el.querySelectorAll('.post-bar .h').forEach(h => { h.textContent = own.headline; });
+  });
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest && ev.target.closest('[data-pick]');
+  if (b){ pick = b.dataset.pick; syncPreview(); }
+});
+
+/* ---- copy suggestions ---- */
+function drawSuggestions(){
+  const list = $('#sgList');
+  if (!list) return;
+  const mine = notes.filter(n => n.assetId === 'copy' && n.round === round)
+                    .sort((p,q) => (p.createdAt||'').localeCompare(q.createdAt||''));
+  list.innerHTML = mine.map(n => {
+    const vs = variants(n);
+    return '<div class="sg-item"><span class="who" style="display:flex;align-items:center;gap:8px">' +
+      'Suggested by <b>' + esc(n.author) + '</b>' + delUI(n) + '</span>' +
+      vs.map((v,i) =>
+        '<div class="f"><div class="lab">Headline' + (vs.length > 1 ? ' ' + AZ[i] : '') + '</div>' +
+        '<p>' + esc(v.headline) + '</p></div>' +
+        '<div class="f"><div class="lab">Primary text' + (vs.length > 1 ? ' ' + AZ[i] : '') + '</div>' +
+        '<p>' + esc(v.primary) + '</p></div>').join('') +
+      '</div>';
+  }).join('');
+}
+/* ---- landing pages, one per ad set ---- */
+function drawLpMap(){
+  const box = $('#lpMap');
+  if (!box) return;
+  box.innerHTML = ASSETS.map(a =>
+    '<div class="set"><div class="n">' + esc(a.title) + '</div>' +
+    '<a href="' + esc(a.lp) + '" target="_blank" rel="noopener">' +
+    esc(a.lp.replace(/^https?:\/\/(www\.)?/, '')) + '</a></div>'
+  ).join('');
+}
+let lpCount = 1;
+function readLp(){ return [...document.querySelectorAll('.lpf')].map(e => e.value); }
+function drawLpFields(vals){
+  const box = $('#lpFields');
+  if (!box) return;
+  const keep = vals || readLp();
+  let html = '';
+  for (let i = 0; i < lpCount; i++){
+    html += '<div class="fld">' +
+      (lpCount > 1
+        ? '<div class="fldbar"><span class="fnum">Link ' + (i+1) + '</span>' +
+          (i ? '<span class="fldacts"><button class="rmf" type="button" data-lprm="' + i + '" ' +
+               'title="Remove this one" aria-label="Remove link ' + (i+1) + '">&times;</button></span>' : '') +
+          '</div>'
+        : '') +
+      '<input type="text" class="lpf" placeholder="' +
+        (i ? 'Another link' : 'The link it should point to') + '"></div>';
+  }
+  box.innerHTML = html;
+  box.querySelectorAll('.lpf').forEach((e,i) => { if (keep && keep[i] != null) e.value = keep[i]; });
+}
+
+/* ---- landing page notes ---- */
+function drawLp(){
+  const list = $('#lpList');
+  if (!list) return;
+  const mine = notes.filter(n => n.assetId === 'lp' && n.round === round)
+                    .sort((p,q) => (p.createdAt||'').localeCompare(q.createdAt||''));
+  list.innerHTML = mine.map(n =>
+    '<div class="sg-item"><span class="who" style="display:flex;align-items:center;gap:8px">' +
+    '<b>' + esc(n.author) + '</b>' + delUI(n) + '</span>' +
+    (n.urls || (n.url ? [n.url] : [])).map(u =>
+      '<a class="url" href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(u) + '</a>').join('') +
+    (n.text ? '<div class="f"><p>' + esc(n.text) + '</p></div>' : '') +
+    '</div>'
+  ).join('');
+}
+function saveLp(){
+  const U = readLp().map(s => s.trim()).filter(Boolean);
+  const t = $('#lpNote').value.trim();
+  if (!U.length && !t) return;
+  if (!viewer){ draft = { lp:true }; askName(); return; }
+  persist({
+    id: 'l' + Date.now() + Math.random().toString(36).slice(2,7),
+    assetId: 'lp', round, x:null, y:null, t:null,
+    urls: U, text: t,
+    author: viewer, createdAt: new Date().toISOString()
+  });
+  lpCount = 1; drawLpFields([]);
+  $('#lpNote').value = '';
+}
+$('#lpSave').onclick = saveLp;
+$('#lpAdd').onclick = () => {
+  lpCount++; drawLpFields();
+  const f = document.querySelectorAll('.lpf');
+  if (f.length) f[f.length - 1].focus();
+};
+document.addEventListener('click', ev => {
+  const rm = ev.target.closest && ev.target.closest('[data-lprm]');
+  if (!rm) return;
+  const vals = readLp();
+  vals.splice(+rm.dataset.lprm, 1);
+  lpCount = Math.max(1, lpCount - 1);
+  drawLpFields(vals);
+});
+document.addEventListener('keydown', ev => {
+  if (!ev.target.classList || !ev.target.classList.contains('lpf')) return;
+  if (ev.key !== 'Enter') return;
+  ev.preventDefault();
+  $('#lpNote').focus();
+});
+$('#lpNote').addEventListener('keydown', ev => {
+  if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing){ ev.preventDefault(); saveLp(); }
+});
+
+function saveSuggestion(){
+  const H = readF('h').map(s => s.trim()).filter(Boolean);
+  const P = readF('p').map(s => s.trim()).filter(Boolean);
+  if (!H.length && !P.length) return;
+  if (!viewer){ draft = { copy:true }; askName(); return; }
+  persist({
+    id: 'c' + Date.now() + Math.random().toString(36).slice(2,7),
+    assetId: 'copy', round, x:null, y:null, t:null,
+    headlines: H, primaries: P, text: '',
+    author: viewer, createdAt: new Date().toISOString()
+  });
+  counts = { h:1, p:1 }; swap = null;
+  drawFields({ h:[], p:[] });
+  pick = 'ours';
+}
+$('#sgSave').onclick = saveSuggestion;
+document.addEventListener('click', ev => {
+  const add = ev.target.closest && ev.target.closest('[data-add]');
+  if (add){
+    const k = add.dataset.add;
+    if (counts[k] < MAXF){ counts[k]++; drawFields(); syncPreview(); }
+    const box = document.getElementById(k === 'h' ? 'hFields' : 'pFields');
+    const last = box && box.querySelectorAll('.sgf');
+    if (last && last.length) last[last.length - 1].focus();
+    return;
+  }
+  const rm = ev.target.closest && ev.target.closest('[data-rm]');
+  if (rm){
+    const bits = rm.dataset.rm.split(':'), k = bits[0], i = +bits[1];
+    const vals = { h:readF('h'), p:readF('p') };
+    vals[k].splice(i,1);
+    counts[k] = Math.max(1, counts[k] - 1);
+    if (swap && swap.k === k && swap.i >= i) swap = null;
+    drawFields(vals); syncPreview();
+    return;
+  }
+  const tg = ev.target.closest && ev.target.closest('[data-tg]');
+  if (tg){
+    const bits = tg.dataset.tg.split(':'), k = bits[0], i = +bits[1];
+    swap = (swap && swap.k === k && swap.i === i) ? null : { k, i };
+    drawFields(); syncPreview();
+  }
+});
+document.addEventListener('input', ev => { if (ev.target.classList.contains('sgf')) syncPreview(); });
+document.addEventListener('keydown', ev => {
+  if (!ev.target.classList || !ev.target.classList.contains('sgf')) return;
+  if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing) return;
+  ev.preventDefault();
+  if (ev.target.dataset.k === 'h'){
+    const p = document.querySelector('.sgf[data-k="p"]');
+    if (p) p.focus();
+  } else saveSuggestion();
+});
+
+$('#railToggle').onclick = () => {
+  const r = $('#rail');
+  const c = r.getAttribute('data-collapsed') === 'true';
+  r.setAttribute('data-collapsed', String(!c));
+  $('#railToggle').textContent = c ? 'Hide brief' : 'Show brief';
+};
+
+boot();
+</script>
+
+<script>
+/* LITE: tap to load one Drive player at a time */
+document.addEventListener('click', function(e){
+  var b = e.target.closest && e.target.closest('.dvid-tap'); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  document.querySelectorAll('iframe.dvid[src]').forEach(function(f){
+    f.removeAttribute('src'); var t = f.parentElement && f.parentElement.querySelector('.dvid-tap'); if (t) t.hidden = false;
+  });
+  var f = b.parentElement.querySelector('iframe.dvid');
+  if (f) { f.src = f.dataset.src; b.hidden = true; if (window.crFitDvid) crFitDvid(); }
+}, true);
+</script>
