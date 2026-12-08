@@ -613,7 +613,7 @@ const SB = {
     return txt ? JSON.parse(txt) : null;
   }
 };
-const TOKEN = new URLSearchParams(location.search).get('b');
+const TOKEN = ((new URLSearchParams(location.search).get('b') || '').split(/[|\s>]/)[0]) || null;   /* Dec 8 2026: Slack paste glued '|Review' onto links; keep only the token */
 /* the database column is `body`; the app has always called it `text` */
 const fromRow = r => ({
   id:r.id, round:r.round, kind:r.kind, assetId:r.asset_id,
