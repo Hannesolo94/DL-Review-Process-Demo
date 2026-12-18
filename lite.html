@@ -425,6 +425,13 @@ body[data-view="client"] .shell{grid-template-columns:minmax(0,1fr)}
 .frame.rbox[style]{overflow:hidden}
 .frame.rbox iframe.dvid{position:absolute;left:0;top:0;max-width:none;max-height:none;transform-origin:0 0}
 .frame.rbox iframe.dvid:fullscreen{transform:none!important;width:100%!important;height:100%!important}
+.dvid-poster{position:absolute;inset:0;z-index:2;display:block;width:100%;height:100%;margin:0;padding:0;border:0;cursor:pointer;background:#111;color:#fff;overflow:hidden;line-height:1.3;font:inherit}
+.dvid-poster img{position:absolute;inset:0;width:100%!important;height:100%!important;object-fit:contain;display:block}
+.dvid-poster .dvid-name{position:absolute;left:12px;right:12px;bottom:12px;font-size:12.5px;font-weight:600;text-align:center;opacity:.85;overflow-wrap:anywhere}
+.dvid-poster.has-thumb .dvid-name{display:none}
+.dvid-poster .dvid-play{position:absolute;left:50%;top:50%;width:72px;height:72px;margin:-36px 0 0 -36px;border-radius:50%;background:rgba(0,0,0,.66);box-shadow:0 0 0 2px rgba(255,255,255,.85);display:grid;place-items:center}
+.dvid-poster .dvid-play svg{width:30px;height:30px;margin-left:5px;fill:#fff}
+.dvid-poster .dvid-hint{position:absolute;left:0;right:0;top:calc(50% + 46px);text-align:center;font-size:13px;font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,.8)}
 /* Nov 13 (Hannes, CTF0295): carousel ads show as ONE feed post, cards side by side, swipe or arrows, next card peeking */
 .post.carousel .car-track{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 12px 10px;scrollbar-width:thin}
 .post.carousel .car-card{flex:0 0 82%;scroll-snap-align:start;border-radius:6px;overflow:hidden}
@@ -442,12 +449,6 @@ section.asset[hidden]{display:none!important}
 .modal-body .frame.rbox img,.modal-body .frame.rbox video{max-height:none}
 .frame[data-kind="video"] .zoom{opacity:1}
 .noaccess{aspect-ratio:var(--r,4/5);width:100%;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;text-align:center;padding:24px;background:#f3f1ec;color:#333;font:14px/1.45 system-ui,sans-serif}.noaccess b{font-size:15px}.noaccess a{color:#1a5fd0;font-weight:600}
-
-/* LITE page (Dec 4 2026, ODDS0002 on iPhone): a Drive player loads only on tap, and only one stays loaded */
-.frame{position:relative}
-.dvid-tap{position:absolute;inset:0;z-index:4;border:0;margin:0;padding:0;width:100%;height:100%;cursor:pointer;background:#000 center/contain no-repeat;display:grid;place-items:center}
-.dvid-tap span{background:rgba(0,0,0,.72);color:#fff;font:600 15px/1 system-ui,sans-serif;padding:12px 18px;border-radius:24px}
-.dvid-tap[hidden]{display:none}
 </style>
 
 <div class="bar">
@@ -1384,6 +1385,7 @@ function redraw(){
     box.querySelectorAll('[data-seek]').forEach(b => b.onclick = () => {
       const v = document.querySelector('.frame[data-asset="' + b.dataset.a + '"] video');
       if (v){ v.currentTime = +b.dataset.seek; v.pause(); v.scrollIntoView({block:'center',behavior:'smooth'}); }
+      else { const fr = crFrameOf(b.dataset.a); if (fr){ crLoadDvid(b.dataset.a); fr.scrollIntoView({block:'center',behavior:'smooth'}); } }   /* Dec 18: Drive player, load it and show it */
     });
   });
   drawGeneral();
@@ -1513,6 +1515,59 @@ function crFitDvid(){
   });
 }
 window.addEventListener('resize', crFitDvid);
+
+/* Dec 18 2026 (Hannes: "one craft link to always work"; ODDS0002 crashed David's iPhone Safari with 14 live Drive players).
+   No Drive player exists until someone clicks its video. Each video shows a light poster (Drive thumbnail, else the file name)
+   with a play button; a click builds that one player. At most CR_MAX_LIVE players live at once (2 on a phone, 4 on a computer);
+   the oldest goes back to its poster, and on a phone players far off screen are dropped too. Media stays on Drive. */
+const CR_PHONE = (function(){ try { return matchMedia('(pointer:coarse)').matches || innerWidth <= 820 || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent); } catch(_) { return true; } })();
+const CR_MAX_LIVE = CR_PHONE ? 2 : 4;
+let crLive = [];   /* asset ids with a live player, oldest first */
+function crPosterHtml(a){
+  return '<button type="button" class="dvid-poster" data-dvid="' + esc(a.id) + '" aria-label="Play video: ' + esc(a.title) + '">' +
+    (a.drive ? '<img alt="" loading="lazy" referrerpolicy="no-referrer" src="https://drive.google.com/thumbnail?id=' + encodeURIComponent(a.drive) + '&amp;sz=w640" onload="if(this.naturalWidth>1)this.parentNode.classList.add(\'has-thumb\');else this.remove()" onerror="this.remove()">' : '') +
+    '<span class="dvid-name">' + esc(a.title) + '</span>' +
+    '<span class="dvid-play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l15 8-15 8z"/></svg></span>' +
+    '<span class="dvid-hint">' + (CR_PHONE ? 'Tap' : 'Click') + ' to play</span></button>';
+}
+function crFrameOf(id){ return document.querySelector('.frame[data-asset="' + id + '"][data-kind="video"]'); }
+function crUnloadDvid(id){
+  const fr = crFrameOf(id), a = ASSETS.find(x => x.id === id);
+  crLive = crLive.filter(x => x !== id);
+  if (!fr || !a) return;
+  const f = fr.querySelector('iframe.dvid'); if (!f) return;
+  if (document.fullscreenElement === f || document.webkitFullscreenElement === f) return;
+  f.remove();
+  if (!fr.querySelector('.dvid-poster')) fr.insertAdjacentHTML('afterbegin', crPosterHtml(a));
+}
+function crLoadDvid(id){
+  const fr = crFrameOf(id), a = ASSETS.find(x => x.id === id);
+  if (!fr || !a || !a.dsrc) return null;
+  let f = fr.querySelector('iframe.dvid');
+  if (!f){
+    crLive.filter(x => x !== id && x !== bigId).slice(0, Math.max(0, crLive.length + 1 - CR_MAX_LIVE)).forEach(crUnloadDvid);
+    f = document.createElement('iframe');
+    f.className = 'dvid'; f.title = a.title || 'Video';
+    f.setAttribute('allow', 'autoplay; fullscreen'); f.setAttribute('allowfullscreen', '');
+    f.src = a.dsrc;
+    const p = fr.querySelector('.dvid-poster');
+    if (p) p.replaceWith(f); else fr.prepend(f);
+    crFitDvid();
+  }
+  crLive = crLive.filter(x => x !== id).concat(id);
+  if (crIO) crIO.observe(fr);
+  return f;
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest && ev.target.closest('.dvid-poster'); if (!b) return;
+  ev.preventDefault(); ev.stopPropagation(); crLoadDvid(b.dataset.dvid);
+}, true);
+/* on a phone, a player scrolled well away (about two screens) goes back to its poster */
+const crIO = (CR_PHONE && 'IntersectionObserver' in window) ? new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting) return;
+  const id = e.target.dataset.asset;
+  if (id && id !== bigId && crLive.includes(id)) crUnloadDvid(id);
+}), { rootMargin: '200% 0px 200% 0px' }) : null;
 function drawPreviews(){
   ASSETS.forEach(a => {
     const el = document.getElementById('p-' + a.id);
@@ -1523,8 +1578,7 @@ function drawPreviews(){
         ? '<div class="archived">Media archived. The file is in the brief&#39;s Drive folder.</div>'
         : a.kind === 'image'
         ? '<img src="' + a.src + '" alt="' + esc(a.title) + ' in a feed post" referrerpolicy="no-referrer" onload="crRatio(this)"' + (a.drive ? ' data-drive="' + esc(a.drive) + '" onerror="crNoAccess(this)"' : '') + '>'
-        : a.dsrc ? '<iframe class="dvid" data-src="' + a.dsrc + '" allow="autoplay; fullscreen" allowfullscreen title="' + esc(a.title) + '"></iframe>' +
-            '<button type="button" class="dvid-tap" data-drive="' + esc(a.drive || '') + '" style="background-image:url(https://drive.google.com/thumbnail?id=' + encodeURIComponent(a.drive || '') + '&sz=w600)" aria-label="Load video: ' + esc(a.title) + '"><span>&#9654; Tap to load video</span></button>'
+        : a.dsrc ? crPosterHtml(a)
         : '<video src="' + a.src + '" controls playsinline preload="metadata"></video>') +
       '<button class="zoom" type="button" data-big="' + a.id + '" title="Open larger">' +
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" ' +
@@ -1591,7 +1645,9 @@ function drawPreviews(){
 /* ---- full screen for videos (Drive player or our own) ---- */
 document.addEventListener('click', ev => {
   const b = ev.target.closest && ev.target.closest('[data-fs]'); if (!b) return;
-  const p = document.getElementById('p-' + b.dataset.fs), m = p && p.querySelector('.frame iframe, .frame video');
+  const p = document.getElementById('p-' + b.dataset.fs);
+  let m = p && p.querySelector('.frame iframe, .frame video');
+  if (!m && p && p.querySelector('.dvid-poster')) m = crLoadDvid(b.dataset.fs);   /* Dec 18: poster still up, build the player first */
   if (!m) return;
   const go = m.requestFullscreen || m.webkitRequestFullscreen || m.webkitEnterFullscreen;
   if (go) { try { const r = go.call(m); if (r && r.catch) r.catch(() => openBig(b.dataset.fs)); } catch (_) { openBig(b.dataset.fs); } } else openBig(b.dataset.fs);
@@ -1851,17 +1907,4 @@ $('#railToggle').onclick = () => {
 };
 
 boot();
-</script>
-
-<script>
-/* LITE: tap to load one Drive player at a time */
-document.addEventListener('click', function(e){
-  var b = e.target.closest && e.target.closest('.dvid-tap'); if (!b) return;
-  e.preventDefault(); e.stopPropagation();
-  document.querySelectorAll('iframe.dvid[src]').forEach(function(f){
-    f.removeAttribute('src'); var t = f.parentElement && f.parentElement.querySelector('.dvid-tap'); if (t) t.hidden = false;
-  });
-  var f = b.parentElement.querySelector('iframe.dvid');
-  if (f) { f.src = f.dataset.src; b.hidden = true; if (window.crFitDvid) crFitDvid(); }
-}, true);
 </script>
